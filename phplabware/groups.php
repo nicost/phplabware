@@ -131,7 +131,7 @@ function delete_group ($db, $groupid) {
 function group_form ($groupid, $groupname) {
    global $PHP_SELF;
 ?>
-<form method='post' action='<?php echo $PHP_SELF ?>?<?=SID?>'>
+<form method='post' action='<?php echo $PHP_SELF ?>?'>
 <?php
    if ($groupid)
       echo "<input type='hidden' name='groupid' value='$groupid'>\n";
@@ -187,7 +187,7 @@ else {
    } 
   //determine wether or not the remove-command is given and act on it
    elseif ($_POST) {
-      while((list($key, $val) = each($_POST))) {
+      foreach ($_POST as $key => $val) {
          if (substr($key, 0, 3) == "del") {
             $delarray = explode("_", $key);
             delete_group($db, $delarray[1]);
@@ -205,7 +205,7 @@ else {
    echo "</caption>\n";
    // print form needed for 'delete' buttons
 ?>
-<form name='form' method='post' action='<?php echo $PHP_SELF?>?<?=SID?>'>
+<form name='form' method='post' action='<?php echo $PHP_SELF?>?'>
 <?php
    echo "<tr>\n";
    echo "<th>Group</th>";

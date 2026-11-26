@@ -61,11 +61,12 @@ function plugin_display_show ($db,$Allfields,$id)
 
    foreach ($Allfields as $nowfield2) 
 	{
+      if (!is_array($nowfield2)) continue; // getvalues() includes the bare record id
 	$flag=1;
 	foreach($badnames as $nolike)
-		{if ($nowfield2[label] == $nolike){$flag=0;}}	
+		{if ($nowfield2['label'] == $nolike){$flag=0;}}	
 	foreach($notouch as $nolike2)
-		{if ($nowfield2[label] == $nolike2){$flag=666;}}	
+		{if ($nowfield2['label'] == $nolike2){$flag=666;}}	
 	if ($flag == 1)
 		{echo "<input type='hidden' name='$nowfield2[name]' value='$nowfield2[values]'>\n";}
 	elseif($flag == 0)

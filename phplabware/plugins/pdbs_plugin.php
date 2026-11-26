@@ -21,18 +21,16 @@ the terms of the GNU General Public License as published by the Free Software Fo
 // You could, for instance, calculate a value of a field based on other fields
 function plugin_check_data($db,&$field_values,$table_desc,$modify=false) 
 {
-   global $HTTP_POST_VARS, $HTTP_POST_FILES;
+   // uses $_POST and $_FILES superglobals
    // read title, author, pdbid from file
    // we can not demand a file to be there since this might be a modify
-   if (is_readable($HTTP_POST_FILES["file"]["tmp_name"][0])) {
+   if (is_readable($_FILES["file"]["tmp_name"][0])) {
       // force the mime-type to be pdb compliant
-       $HTTP_POST_FILES["file"]["type"][0]="chemical/x-pdb";  
-       $fh=fopen($HTTP_POST_FILES["file"]["tmp_name"][0],"r");  
+       $_FILES["file"]["type"][0]="chemical/x-pdb";  
+       $fh=fopen($_FILES["file"]["tmp_name"][0],"r");  
        $test1=false;
        $test2=true;
        $llength=71;
-       // protect quotes in imported data
-       set_magic_quotes_runtime(1);
        while ($fh && $test2 && !feof($fh)) {
           $line=chop(fgets($fh,1024));
           $lid=strtok($line," ");
@@ -63,7 +61,6 @@ function plugin_check_data($db,&$field_values,$table_desc,$modify=false)
    }
    if (!$field_values["title"])
       $field_values["title"]=$compnd;
-   set_magic_quotes_runtime(0);
    return true;
 }
 
@@ -99,10 +96,11 @@ function plugin_getvalues($db,&$allfields,$id,$tableid)
    $table_desc=get_cell($db,"tableoftables","table_desc_name","id",$tableid);
    $webmollink=get_cell($db,$table_desc,"link_first","columnname","webmol");
 
-   while (list($key,$value)=each($allfields)) {
-      if ($value[name]=="webmol")
+   foreach ($allfields as $key => $value) {
+      if (!is_array($value)) continue; // getvalues() includes the bare record id
+      if ($value['name']=="webmol")
          $index=$key;
-      if ($value[name]=="pdbid")
+      if ($value['name']=="pdbid")
          $pdindex=$key;
    }
    if ($index) {

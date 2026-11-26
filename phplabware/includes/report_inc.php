@@ -26,6 +26,7 @@
 function make_xml ($db,$data,$tableinfo) {
    $xml.="<{$tableinfo->label} record>\n";
    foreach ($data as $column) {
+      if (!is_array($column)) continue; // getvalues() includes the bare record id
       $xml.="<{$column['name']}>\n";
       $xml.="{$column['text']}\n";
       $xml.="</{$column['name']}>\n";
@@ -46,6 +47,7 @@ function make_sheet ($db,$data,$tableinfo,$output,$fieldscomma,$delimiter,$heade
    $badchars= array ("\n", "\t", "\m", "\r");
    if (!$header) {
       foreach ($data as $column) {
+         if (!is_array($column)) continue; // getvalues() includes the bare record id
          if (in_array($column['name'],$fields)) {
             $column['text']=str_replace($badchars,'',$column['text']);
             $out.="{$column['text']}$delimiter";
@@ -53,6 +55,7 @@ function make_sheet ($db,$data,$tableinfo,$output,$fieldscomma,$delimiter,$heade
       }
    } else { // This is a header
       foreach ($data as $column) {
+         if (!is_array($column)) continue; // getvalues() includes the bare record id
          if (in_array($column['name'],$fields)) {
             $out.="{$column['label']}$delimiter";
          }
@@ -70,11 +73,11 @@ function make_sheet ($db,$data,$tableinfo,$output,$fieldscomma,$delimiter,$heade
  * Helper function to sort the array $data according to the length of the its field 'name'
  */
 function compareData($a,$b) {
-   if (strlen($a['name']) < strlen($b['name'])) {
-      return true;
-   } else {
-      return false;
-   }
+   // longest names first, so that e.g. '%cint' does not clobber '%cintx'.
+   // $data can contain the bare record id (a string), which has no name.
+   $la = is_array($a) ? strlen($a['name'] ?? '') : 0;
+   $lb = is_array($b) ? strlen($b['name'] ?? '') : 0;
+   return $lb <=> $la;
 }
 
 /**
@@ -93,8 +96,11 @@ function make_report ($db,$template,$data,$tableinfo,$target=1,$counter=false) {
    usort ($data,'compareData');
 
    foreach ($data as $column) {
+      if (!is_array($column)) continue; // getvalues() includes the bare record id
       if ($column['name']) {
-         $sums[$column['name']]+=$column['values'];
+         // PHP 8 throws on arithmetic with non-numeric strings; treat them as before (leading number or 0)
+         $v=$column['values'];
+         $sums[$column['name']]=($sums[$column['name']] ?? 0)+(is_numeric($v) ? $v : (float)$v);
          $template=str_replace("&".$column['name'],$sums[$column['name']],$template);
          // give a chance to replace with value only
          if ($column['datatype']=='table') {
@@ -111,7 +117,7 @@ function make_report ($db,$template,$data,$tableinfo,$target=1,$counter=false) {
          elseif ($column['datatype']=='file' || $column['datatype']=='image') {
             $files=get_files($db,$tableinfo->name,$column['recordid'],$column['columnid'],0,'big');
             unset ($ftext);
-            for ($i=0;$i<sizeof($files);$i++) {
+            for ($i=0;$i<sizeof($files ?? []);$i++) {
                $ftext.=$files[$i]['link'];
             }
             $template=str_replace("$".$column['name'],$ftext,$template);

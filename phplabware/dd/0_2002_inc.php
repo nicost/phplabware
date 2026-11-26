@@ -9,19 +9,19 @@ while (!($rb->EOF)) {
       unset ($rc);
       $rc=$db->Execute("SELECT id,access FROM {$rb->fields['real_tablename']}");
       while ($rc && !$rc->EOF) {
-         if ($rc->fields['access']{3}=='r')
+         if ($rc->fields['access'][3]=='r')
             $gr=1;
          else
             $gr=0;
-         if ($rc->fields['access']{4}=='w')
+         if ($rc->fields['access'][4]=='w')
             $gw=1;
          else
             $gw=0;
-         if ($rc->fields['access']{6}=='r')
+         if ($rc->fields['access'][6]=='r')
             $er=1;
          else
             $er=0;
-         if ($rc->fields['access']{7}=='w')
+         if ($rc->fields['access'][7]=='w')
             $ew=1;
          else
             $ew=0;

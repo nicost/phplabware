@@ -153,7 +153,7 @@ if ($jsnewwindow && $showid && $tableinfo->name) {
 if ($jsnewwindow && $modify) {
    // simply translate a GET variable into a POST variable
    // it will be picked up below
-   while((list($key, $val) = each($_GET))) {	
+   foreach ($_GET as $key => $val) {	
       // display form with information regarding the record to be changed
       if (substr($key, 0, 4) == 'mod_' && $val=='Modify') {
          $_POST[$key]=$val;
@@ -201,14 +201,14 @@ if (!may_see_table($db,$USER,$tableinfo->id)) {
 }
 
 // check if something should be modified, deleted or shown
-while((list($key, $val) = each($_POST))) {	
+foreach ($_POST as $key => $val) {	
    // display form with information regarding the record to be changed
    if (substr($key, 0, 3) == 'mod' && $val=='Modify') {
       printheader($httptitle.' - Modify record ');
       navbar($USER['permissions']);
       $modarray = explode('_', $key);
       $r=$db->Execute("SELECT $tableinfo->fields FROM ".$tableinfo->realname." WHERE id=$modarray[1]"); 
-      add_g_form($db,$tableinfo,$modarray[1],$USER,$PHP_SELF,$system_settings);
+      add_g_form($db,$tableinfo,$_POST,$modarray[1],$USER,$PHP_SELF,$system_settings);
       printfooter();
       exit();
    }
@@ -218,7 +218,7 @@ while((list($key, $val) = each($_POST))) {
          // The extra fields are needed to keep the access permissions right
          $Fieldsarray=explode(',',$Fieldscomma.',grr,grw,evr,evw');
          reset($_POST);
-         while((list($key, $val) = each($_POST))) {	
+         foreach ($_POST as $key => $val) {	
             $testarray=explode('_',$key);
             if ( ($testarray[1]==$chgarray[1]) && (in_array ($testarray[0],$Fieldsarray))) {
                if (is_array($val)) {
@@ -303,7 +303,7 @@ while((list($key, $val) = each($_POST))) {
 if ($edit_type && ($USER['permissions'] & $LAYOUT)) {
    printheader($httptitle, "", './includes/js/tablemanage.js');
    include('./includes/type_inc.php');
-   $assoc_name=get_cell($db,$tableinfo->desname,label,associated_table,$edit_type);
+   $assoc_name=get_cell($db,$tableinfo->desname,'label','associated_table',$edit_type);
    show_type($db,$edit_type,$assoc_name,$tableinfo->name);
    printfooter();
    exit();
@@ -435,7 +435,7 @@ if ($add && $md!='edit') {
    // or deleted
    elseif ($_POST) {
       reset ($_POST);
-      while((list($key, $val) = each($_POST))) {
+      foreach ($_POST as $key => $val) {
          if ( (substr($key, 0, 3) == 'del') && ($val=='Remove') ) {
             $delarray = explode('_', $key);
             delete ($db,$tableinfo->id,$delarray[1], $USER);
@@ -515,7 +515,7 @@ if ($add && $md!='edit') {
       $r=$db->Execute(${$queryname});
 
       if (!isset($r)  ) {
-         echo "${$queryname}.<br>";
+         echo "{${$queryname}}.<br>";
 	 $db->debug=true;
          $r=$db->Execute(${$queryname});
 	 $db->debug=false;
@@ -538,10 +538,10 @@ if ($add && $md!='edit') {
    first_last_page ($rp,${$pagename},$num_p_r,$numrows);
 
    // get variables for links 
-   $sid=SID;
+   $sid='';
    $actionLink='tablename='.$tableinfo->name;
    if ($sid) {
-      $actionLink.='&amp;'.$sid;
+      $actionLink.=$sid;
    }
 
    // output javascript to cpature enter key and use it start Search:
@@ -580,7 +580,7 @@ if ($add && $md!='edit') {
    if ($md=='edit') {
       $tabletext='Now Editing Table: ';
       if ($may_write)
-         $modetext.="view&amp;".SID."'>(to view mode)</a>\n";
+         $modetext.="view'>(to view mode)</a>\n";
       else
          $modetext="";
    }
@@ -592,10 +592,10 @@ if ($add && $md!='edit') {
    // write the first line shown in table view 
    if ($may_write) {
       if ($md=='edit') {
-         echo "<td align='center'><a href='$PHP_SELF?add=Add&amp;tablename=$tableinfo->name&amp;md=edit&amp;".SID."'>Add Record</a></td>\n"; 
+         echo "<td align='center'><a href='$PHP_SELF?add=Add&amp;tablename=$tableinfo->name&amp;md=edit'>Add Record</a></td>\n"; 
       } else {
          //echo "<td align='center'><a href='$PHP_SELF?add=Add&amp;tablename=$tableinfo->name&amp;".SID."' target='_blank'>Add Record</a></td>\n"; 
-         echo "<td align='center'><a href='$PHP_SELF?add=Add&amp;tablename=$tableinfo->name&amp;".SID."'>Add Record</a></td>\n"; 
+         echo "<td align='center'><a href='$PHP_SELF?add=Add&amp;tablename=$tableinfo->name'>Add Record</a></td>\n"; 
       }
    } else {
        echo "<td>&nbsp;</td>\n";
@@ -608,7 +608,7 @@ if ($add && $md!='edit') {
    next_previous_buttons($rp,true,$num_p_r,$numrows,${$pagename},$db,$tableinfo,$viewid);
 
    // get a list with ids we may see, $listb has all the ids we may see
-   if ($db_type=='mysql') {
+   if (str_starts_with($db_type,'mysql')) {
       $lista=make_SQL_csf ($r,false,'id',$nr_records);
       if (!$lista)
          $lista="-1";
@@ -633,6 +633,7 @@ if ($add && $md!='edit') {
    echo "<tr align='center'>\n";
 
    foreach($Allfields as $nowfield)  {
+      if (!is_array($nowfield)) continue; // getvalues() includes the bare record id
       if (!empty($_GET) && !empty($_GET[$nowfield['name']])) {
          $list=$listb['sql']; 
          $count=$listb['numrows'];
@@ -653,6 +654,7 @@ if ($add && $md!='edit') {
    echo "<tr>\n";
 
    foreach($Allfields as $nowfield)  {
+      if (!is_array($nowfield)) continue; // getvalues() includes the bare record id
       tableheader ($sortdirarray,$nowfield);
    }
 
@@ -668,10 +670,6 @@ if ($add && $md!='edit') {
 //$db->LogSQL(false);
 
    printfooter($db,$USER);
-   // php 4.2.2. stores only the contenct of $HTTP_SESSION_VARS, not of $_SESSION, so work around this bug here:
-   if (version_compare(phpversion(), '4.2.2', '<=')) {
-      $HTTP_SESSION_VARS=$_SESSION;
-   }
    session_write_close();
 }
 ?>

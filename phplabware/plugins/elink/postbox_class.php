@@ -1,4 +1,5 @@
 <?php
+#[AllowDynamicProperties]
 class postbox
 {
     var $host=""; //string containing host for query
@@ -9,7 +10,7 @@ class postbox
     var $headers=Array("User-Agent"=>"PHP Postbox","Connection"=>"Keep-Alive",
     "Content-type"=>"application/x-www-form-urlencoded");
 
-    function postbox($queryterms=Array()) {
+    function __construct($queryterms=Array()) {
     //can be passed an array of terms=>values initially
         if(count($queryterms) > 0) {
             $this->queryterms=$queryterms;

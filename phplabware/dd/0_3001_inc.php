@@ -13,7 +13,7 @@ ini_set("max_execution_time","0");
 $dict=NewDataDictionary($db);
 
 $fields='userid I NotNull, tableid I NotNull, viewmode I NotNull, viewnameid I, columnid I NotNull\n';
-$options=array('mysql'=>' TYPE=ISAM');
+$options=array('mysql'=>' ENGINE=MyISAM');
 $sqlArray=$dict->CreateTableSQL('tableviews',$fields,$options);
 $dict->ExecuteSQLArray($sqlArray);
 // and make indices on them

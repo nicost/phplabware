@@ -29,7 +29,7 @@ function doindexfile ($db,$filetext,$fileid,$indextable,$recordid,$pagenr)
 {
    if (!$pagenr)
       $pagenr=1;
-   $thetext=split("[ ,.:;\"'\n]",$filetext);
+   $thetext=preg_split("/[ ,.:;\"'\n]/",$filetext);
    foreach ($thetext as $word) {
       if (strlen($word)>2) {
          $r=$db->Execute("SELECT id FROM words WHERE word='$word'");
@@ -79,7 +79,7 @@ while ($rfiles && !($rfiles->EOF)) {
    // find out to which table we are going to write the index 
    $rdesc=$db->Execute("SELECT table_desc_name FROM tableoftables WHERE id=".$rfiles->fields['tablesfk']);
    if($rdesc->fields['table_desc_name']) {
-      $rindextable=$db->Execute("SELECT associated_table FROM ".$rdesc->fields[table_desc_name]." WHERE id=".$rfiles->fields['ftablecolumnid']);
+      $rindextable=$db->Execute("SELECT associated_table FROM ".$rdesc->fields['table_desc_name']." WHERE id=".$rfiles->fields['ftablecolumnid']);
       if ($rindextable->fields['associated_table']) {
          // add the filename to the text so that it will be indexed too
          $filepath=file_path($db,$rfiles->fields['id']);
@@ -89,7 +89,7 @@ while ($rfiles && !($rfiles->EOF)) {
             $fp=fopen($filepath,'r');
             if ($fp) {
                while (!feof($fp)) {
-                  $filetext.=fgetss($fp,64000);
+                  $filetext.=strip_tags(fgets($fp,64000));
                }
                fclose($fp);
             }
@@ -106,7 +106,7 @@ while ($rfiles && !($rfiles->EOF)) {
             //we have gs kick up an error after it opens
             //the file and sees how many pages there are
 
-            $numpages = `$gs -dNODISPLAY "$filepath" -c quit`;
+            $numpages = shell_exec("$gs -dNODISPLAY \"$filepath\" -c quit");
             $pos1 = strpos($numpages,'through');
             $numpages = substr($numpages,$pos1);
             $pos2 = strpos($numpages,".");
@@ -114,7 +114,7 @@ while ($rfiles && !($rfiles->EOF)) {
 
             for ($page=1;$page<=$numpages;$page++) {
                //gs the page and return as a string
-               $tempstring=`$gs -q -dNODISPLAY -dNOBIND -dWRITESYSTEMDICT -dSIMPLE -dFirstPage=$page -dLastPage=$page -c save -f ps2ascii.ps "$filepath" -c quit`; 
+               $tempstring=shell_exec("$gs -q -dNODISPLAY -dNOBIND -dWRITESYSTEMDICT -dSIMPLE -dFirstPage=$page -dLastPage=$page -c save -f ps2ascii.ps \"$filepath\" -c quit"); 
               //strip out all the trash from the string
               //$tempstring = string_clean($tempstring,$preventIndex,$keepIndex);
                $filetext=strtolower($tempstring)."\n".$filename;
@@ -145,7 +145,7 @@ $ptime=sprintf("%0f",$pt);
 echo "Indexed $textfilecounter text files and $pdffilecounter pdf files in $ptime seconds<br>";
 
 // load plugin php code if it has been defined 
-if ($HTTP_GET_VARS['tablename']) {
+if ($_GET['tablename'] ?? null) {
    $tableinfo=new tableinfo($db);
    $plugin_code=get_cell($db,'tableoftables','plugin_code','id',$tableinfo->id);
    if ($plugin_code) {

@@ -62,7 +62,7 @@ function show_type ($db,$table,$name, $tablename=false) {
       $name=$_POST['type_name'];
    }
    echo "<form method='post' id='typeform' enctype='multipart/form-data' ";
-   echo "action='$dbstring".SID."'>\n"; 
+   echo "action='$dbstring'>\n"; 
    echo "<input type='hidden' name='edit_type' value='$table'>\n";
 
    echo "<table align='center'>\n";
@@ -103,9 +103,9 @@ function show_type ($db,$table,$name, $tablename=false) {
       echo "<input type='hidden' name='type_id_$id' value='$id'>\n";
       echo "<input type='hidden' name='type_name_$id' value='$name'>\n";
       // Javascript tellServer sends modification to the server directly
-      echo "<td><input type='text' id='type_type_$id' name='type_type_$id' value='$type' onchange='tellServer(\"$dbstring".SID."\", $id, \"type\");'></td>\n";
-      echo "<td><input type='text' id='type_typeshort_$id' name='type_typeshort_$id' value='$typeshort' onchange='tellServer(\"$dbstring".SID."\", $id, \"typeshort\");'></td>\n";
-      echo "<td><input type='text' id='type_sortkey_$id' name='type_sortkey_$id' value='$sortkey' onchange='tellServer(\"$dbstring".SID."\", $id, \"sortkey\");'></td>\n";
+      echo "<td><input type='text' id='type_type_$id' name='type_type_$id' value='$type' onchange='tellServer(\"$dbstring"."\", $id, \"type\");'></td>\n";
+      echo "<td><input type='text' id='type_typeshort_$id' name='type_typeshort_$id' value='$typeshort' onchange='tellServer(\"$dbstring"."\", $id, \"typeshort\");'></td>\n";
+      echo "<td><input type='text' id='type_sortkey_$id' name='type_sortkey_$id' value='$sortkey' onchange='tellServer(\"$dbstring"."\", $id, \"sortkey\");'></td>\n";
       // When Javascript is on we do not need Modify buttons here:
       if (!$_SESSION['javascript_enabled']) {
          $modstring = "<input type='submit' name='mdtype"."_$id' value='Modify'>";
@@ -127,7 +127,7 @@ function show_type ($db,$table,$name, $tablename=false) {
    if ($tablename)
       $dbstring.="tablename=$tablename&";
    echo "<form method='post' id='typeform' enctype='multipart/form-data' ";
-   echo "action='$dbstring".SID."'>\n"; 
+   echo "action='$dbstring'>\n"; 
    echo "<input type='submit' name='submit' value='Close' onclick='self.close();window.opener.focus();'>\n";
    echo "</form>\n";
    echo "</td></tr>\n";

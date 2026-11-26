@@ -13,7 +13,7 @@
   \**************************************************************************/                                                                             
 
 $version_code=0.63;
-$adodb_version_required=3.50;
+$adodb_version_required='5.22'; // first ADOdb release that supports PHP 8
 $localdir=exec('pwd');
 include ('./includes/functions_inc.php');
 if (!file_exists('./includes/config_inc.php')) {
@@ -21,14 +21,17 @@ if (!file_exists('./includes/config_inc.php')) {
    exit();
 }
 include ('./includes/config_inc.php');
+// the old "mysql" ADOdb driver relies on the mysql_* functions removed in PHP 7
+if ($db_type=='mysql') $db_type='mysqli';
 include ('./includes/defines_inc.php');
 if (!file_exists('./adodb/adodb.inc.php')) {
-   die ("Adodb can not be found.  Please download version $adodb_version_required or greater from <a href='http://adodb.sourceforge.net'>adodb.sourceforge.net</a>.");
+   die ("Adodb can not be found.  Please download version $adodb_version_required or greater from <a href='https://adodb.org'>adodb.org</a>.");
 }
 include ('./adodb/adodb.inc.php');
-$adodb_version=(float)substr($ADODB_vers,1);
-if ($adodb_version<$adodb_version_required) {
-   echo "The adodb version you are using ($adodb_version) is too old.  Please download version $adodb_version_required or greater from <a href='http://adodb.sourceforge.net'>adodb.sourceforge.net</a>.";
+preg_match('/[0-9]+(\.[0-9]+)*/',$ADODB_vers,$m);
+$adodb_version=$m[0] ?? '0';
+if (version_compare($adodb_version,$adodb_version_required,'<')) {
+   echo "The adodb version you are using ($adodb_version) is too old.  Please download version $adodb_version_required or greater from <a href='https://adodb.org'>adodb.org</a>.";
    exit();
 }
 
@@ -349,7 +352,7 @@ if ($version) {
       $system_settings["homeURL"]=$homeURL;
       if ($protocols_file) {
          if (!is_readable($protocols_file)) {
-	    $fid=fopen($protocols_file,w);
+	    $fid=fopen($protocols_file,"w");
 	    if ($fid)
 	       fclose ($fid);
 	 }
@@ -362,7 +365,7 @@ if ($version) {
          unset ($system_settings["protocols_file"]);
       if ($pdfs_file) {
          if (!is_readable($pdfs_file)) {
-	    $fid=fopen($pdfs_file,w);
+	    $fid=fopen($pdfs_file,"w");
 	    if ($fid)
 	       fclose ($fid);
 	 }
@@ -397,7 +400,7 @@ if ($version) {
 
    // display form with current settings
 ?>
-<form enctype='multipart/form-data' method='post' name='globals-form' action='<?php echo $PHP_SELF ?>?<?=SID?>'>
+<form enctype='multipart/form-data' method='post' name='globals-form' action='<?php echo $PHP_SELF ?>?'>
 <?php
    echo "<table border=1 align='center' width='70%'>\n";
    echo "<tr><th width='50%'>Description</th><th width='50%'>Setting</th></tr>\n";
@@ -454,7 +457,7 @@ if ($version) {
       $system_settings["tmpdir"]="/tmp";
    echo "<td><input type='text' name='tmpdir' value='".$system_settings["tmpdir"]."'></td></tr>\n";
    
-   if ($db_type=="postgres7") {
+   if (str_starts_with($db_type,"postgres")) {
       echo "<tr><td>Directory for exchange of files between the webdaemon and the postgres daemon.  Both should be able to read and write here. </td>";
       if (!$system_settings["tmpdirpsql"]) 
          $system_settings["tmpdirpsql"]="/tmp";
@@ -481,7 +484,7 @@ if ($version) {
    echo "<tr><td colspan='2' align='center'><i>Helper Applications</i></th></tr>\n";
    echo "<tr><td>wvHtml (used to convert MSWord files into HTML):</td>\n";
    if (!$system_settings["word2html"]) { 
-      $temp=`which wvHtml`;
+      $temp=shell_exec("which wvHtml");
       $tok=strtok($temp," ");
       if (!strtok(" "))
          $system_settings["word2html"]=$tok;
@@ -490,7 +493,7 @@ if ($version) {
 
    echo "<tr><td>Ghostscript (gs, needed to index pdf files):</td>\n";
    if (!$system_settings["gs"]) { 
-      $temp=`which gs`;
+      $temp=shell_exec("which gs");
       $tok=strtok($temp," ");
       if (!strtok(" "))
          $system_settings["gs"]=$tok;
@@ -499,7 +502,7 @@ if ($version) {
 
    echo "<tr><td>Imagemagick's convert (convert, needed for images):</td>\n";
    if (!$system_settings["convert"]) { 
-      $temp=`which convert`;
+      $temp=shell_exec("which convert");
       $tok=strtok($temp," ");
       if (!strtok(" "))
          $system_settings["convert"]=$tok;

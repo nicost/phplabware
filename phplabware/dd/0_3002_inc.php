@@ -152,7 +152,7 @@ if ($r) {
       $newid=$db->GenID("$newtable_desc_name"."_id");
       $db->Execute("INSERT INTO $newtable_desc_name VALUES($newid,'114','everyone write','ew','N','N','N','smallint','int',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'Y')");
       
-for ($i=0;$i<sizeof($lid);$i++) {
+for ($i=0;$i<sizeof($lid ?? []);$i++) {
    // find local associated column
    $r=$db->Execute("SELECT id FROM $newtable_desc_name WHERE columnname='{$lasscolumnname[$i]}'");
    $db->Execute("UPDATE $newtable_desc_name SET associated_local_key='{$r->fields[0]}' WHERE id='{$lid[$i]}'");

@@ -41,7 +41,7 @@ if ( is_numeric($_GET['viewid']) )
 if ($viewid) {
    $Fieldscomma=viewlist($db,$tableinfo,$viewid);
 } else {
-   $Fieldscomma=comma_array_SQL($db,$tableinfo->desname,columnname,"WHERE display_table='Y'");
+   $Fieldscomma=comma_array_SQL($db,$tableinfo->desname,'columnname',"WHERE display_table='Y'");
 }
 
  
@@ -106,12 +106,12 @@ if ($USER['settings']['reportoutput']==2) {
 if ($_GET['tableview']) {
    // figure out the current query:
    $queryname=$tableinfo->short.'_query';
-   if (session_is_registered($queryname) && isset($_SESSION[$queryname])) {
+   if (isset($_SESSION[$queryname])) {
       // get a list with all records we may see, create temp table tempb
       $listb=may_read_SQL($db,$tableinfo,$USER,'tempb');
 
       // read all fields in from the description file
-      $fields_table=comma_array_SQL($db,$tableinfo->desname,columnname,"");
+      $fields_table=comma_array_SQL($db,$tableinfo->desname,'columnname',"");
       //$fields_table="id,".$fields_table;
       // prepare the search statement
       $query=make_search_SQL($db,$tableinfo,$fields_table,$USER,$search,$sortstring,$listb["sql"]);
@@ -146,6 +146,7 @@ if ($_GET['tableview']) {
       }
      if ($reportid>0) {
         foreach ($Allfields as $column) {
+           if (!is_array($column)) continue; // getvalues() includes the bare record id
            if ($column['name']) {
               //$sums is defined as global in function make_reports.  It sums whatever it finds while looping through the records it displays. All occurences of '&fieldname' in the footer will be replaced with the sum of the rows.
               $footer=str_replace("&".$column['name'],$sums[$column['name']],$footer);

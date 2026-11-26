@@ -27,7 +27,7 @@ $post_vars="newtable_name,newtable_label,newtable_sortkey,newtable_plugincode,ad
 globalize_vars($post_vars, $_POST);
 
 // this needs to be done before headers are sent in printheader
-while((list($key, $val) = each($_POST))) {
+foreach ($_POST as $key => $val) {
    if (substr($key, 0, 9) == 'expreport') { 
       $modarray = explode("_", $key);
       export_report($db,$modarray[1]);
@@ -57,7 +57,7 @@ if (!( ($permissions & $SUPER) || ($permissions & $TABLECREATOR) )) {
 	exit;
 }
 
-while((list($key, $val) = each($_POST))) {
+foreach ($_POST as $key => $val) {
    if ($key == "addtable") {
       add_table($db,$newtable_name,$newtable_label,$newtable_sortkey,$newtable_plugincode);
       break;
@@ -168,7 +168,7 @@ if ($editfield)	{
    echo "<h3 align='center'>Edit columns of table <i>$tablelabel</i></h3><br>";
 
    echo "<form method='post' name='tableform' id='coledit' enctype='multipart/form-data' ";
-   $dbstring=$PHP_SELF;echo "action='$dbstring?editfield=$editfield&".SID."'>\n"; 
+   $dbstring=$PHP_SELF;echo "action='$dbstring?editfield=$editfield'>\n"; 
    echo "<table align='center' border='0' cellpadding='2' cellspacing='0'>\n";
    echo "<tr>\n";
    echo '<th>(SQL) Column Name</th>';
@@ -353,7 +353,7 @@ elseif ($editreport)	{
 
    echo "<form method='post' name='reportform' id='repedit' enctype='multipart/form-data' ";
    $dbstring=$PHP_SELF;
-   echo "action='$dbstring?editreport=$editreport&".SID."'>\n"; 
+   echo "action='$dbstring?editreport=$editreport'>\n"; 
 
    // Tableheader
    echo "<table align='center' border='0' cellpadding='2' cellspacing='0'>\n";
@@ -412,7 +412,7 @@ navbar($USER["permissions"]);
 echo "<h3 align='center'>$string</h3>";
 echo "<h3 align='center'>Edit Tables</h3>\n";
 echo "<form method='post' id='tablemanage' enctype='multipart/form-data' ";
-$dbstring=$PHP_SELF;echo "action='$dbstring?".SID."'>\n"; 
+$dbstring=$PHP_SELF;echo "action='$dbstring'>\n"; 
 echo "<table align='center' border='0' cellpadding='2' cellspacing='0'>\n";
 
 echo "<tr>\n";

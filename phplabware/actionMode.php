@@ -51,7 +51,7 @@ if (may_see_table($db,$USER,$tableinfo->id) && may_write($db,$tableinfo->id,$_po
          $result = $db->Execute("UPDATE {$tableinfo->realname} SET {$_POST['field']}=NULL WHERE id={$_POST['recordid']}");
       } else { 
 	 // escape nasty stuff before sending it the database 
-	 $_POST['newvalue']=addslashes($_POST['newvalue']);
+	 $_POST['newvalue']=db_escape($db,$_POST['newvalue']);
          $result= $db->Execute("UPDATE {$tableinfo->realname} SET {$_POST['field']}='{$_POST['newvalue']}' WHERE id={$_POST['recordid']}");
       }
       if ($result) {

@@ -32,7 +32,7 @@ function plugin_add ($db,$tableid,$id)
    if (!$system_settings["protocols_file"])
       return false;
    $r=$db->Execute("SELECT ownerid,title,type1,type2 FROM $real_tablename WHERE id=$id");
-   $fid=fopen($system_settings["protocols_file"],w);
+   $fid=fopen($system_settings["protocols_file"],"w");
    if ($fid) {
       $link= $system_settings["baseURL"].getenv("SCRIPT_NAME")."?tablename=$tablename&showid=$id";
       $author=get_cell($db,$authortable,"type","id",$r->fields["type2"]);
@@ -111,15 +111,16 @@ function plugin_getvalues($db,&$allfields,$id,$tableid)
  
    $table_desc=get_cell($db,"tableoftables","table_desc_name","id",$tableid);
    $authortable=get_cell($db,$table_desc,"associated_table","columnname","type2");
-   while (list($key,$value)=each ($allfields)) {
-      if ($value[name]=="type2")
+   foreach ($allfields as $key => $value) {
+      if (!is_array($value)) continue; // getvalues() includes the bare record id
+      if ($value['name']=="type2")
          $index=$key;
    }
    if ($index) {
-      $firstname=get_cell($db,$authortable,"type","id",$allfields[$index][values]);
-      $lastname=get_cell($db,$authortable,"typeshort","id",$allfields[$index][values]);
+      $firstname=get_cell($db,$authortable,"type","id",$allfields[$index]['values']);
+      $lastname=get_cell($db,$authortable,"typeshort","id",$allfields[$index]['values']);
       if ($firstname || $lastname)
-         $allfields[$index][text]="$firstname $lastname";
+         $allfields[$index]['text']="$firstname $lastname";
    }
 }
 
@@ -128,11 +129,11 @@ function plugin_getvalues($db,&$allfields,$id,$tableid)
 // !Extends display_add
 function plugin_display_add ($db,$tableid,$nowfield)
 {
-   global $HTTP_POST_VARS;
+   // uses $_POST superglobal
 
-   if ($nowfield[name]=="type2") {
-      echo "<br>Or: Firstname: <input type='text' name='firstname' value='$HTTP_POST_VARS[firstname]'>\n";
-      echo "Lastname: <input type='text'name='lastname' value='$HTTP_POST_VARS[lastname]'>";
+   if ($nowfield['name']=="type2") {
+      echo "<br>Or: Firstname: <input type='text' name='firstname' value='".htmlspecialchars($_POST['firstname'] ?? '')."'>\n";
+      echo "Lastname: <input type='text'name='lastname' value='".htmlspecialchars($_POST['lastname'] ?? '')."'>";
    }
 }
 

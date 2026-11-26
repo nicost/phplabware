@@ -24,7 +24,7 @@ function create_new_table($db){
    global $_POST,$PHP_SELF;
    echo "<form method='post' id='tablemanage' enctype='multipart/form-data' ";
    $dbstring=$PHP_SELF;
-   echo "action='$dbstring".SID."'>\n"; 
+   echo "action='$dbstring'>\n"; 
    echo "<table align='center'>\n";
    echo "<caption><h3>Edit tables</h3></caption>\n";
    echo "<tr>\n";
@@ -317,7 +317,7 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
 
    // for adodb's dml
    $dict=NewDataDictionary($db);
-   $taboptArray=array('mysql'=>'TYPE=ISAM');
+   $taboptArray=array('mysql'=>'ENGINE=MyISAM');
 
    $fieldstring="id,columnname,label,sortkey,display_table,display_record,required,modifiable,type,datatype,associated_table,associated_column,key_table"; 
    $fieldid=$db->GenId($desc."_id");

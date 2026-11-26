@@ -13,7 +13,7 @@ if ($pdbid)
 	}	
 
 ?>
-<form method='post' id='pdbform' enctype='multipart/form-data' action='<?php echo $PHP_SELF?>?<?=SID?>'> 
+<form method='post' id='pdbform' enctype='multipart/form-data' action='<?php echo $PHP_SELF?>?'> 
 <?php
 
 echo "<center><h3> This will download pdb files to your local machine<br></center></h3>";

@@ -13,42 +13,14 @@
   *  option) any later version.                                              *
   \**************************************************************************/ 
 
-// set php parameters here
-ini_set('magic_quotes_runtime', 0);
-// set_magic_quotes_runtime(0); // seems to interfere with system settings
+// Note: magic quotes and register_globals no longer exist in PHP (removed in 5.4),
+// so the request superglobals arrive unescaped and no globals are injected.
 
-
-function strip_magic_quotes( &$arr )
-{
-   foreach( $arr as $k=>$v ){
-      if( is_array($v) ){
-          $arr[$k] = strip_magic_quotes($v);
-      }else{
-         $arr[$k] = stripslashes($v);
-      }
-   }
-   return $arr;
-}
-
-// undo register globals and magic quote
-foreach( array('_GET','_POST','_COOKIE') as $source ){
-   if (is_array(${$source})) {
-      foreach( ${$source} as $key=>$value ){
-         if( ini_get('register_globals') ){ // If register_globals is enabled
-             unset( ${$key} );
-         }
-      }
-      if( get_magic_quotes_gpc() ){
-          strip_magic_quotes( ${$source} );
-      }
-      reset(${$source});
-   }
-}
 /*
 // register global really kills some stuff, so let's kill them first
 if (ini_get('register_globals')) {
    reset($_POST);
-   while (list($key,$val)=each($_POST)) {
+   foreach ($_POST as $key => $val) {
       unset (${$key});
    }
 }
@@ -57,6 +29,8 @@ reset($_POST);
 
 // essential includes
 include ('./includes/config_inc.php');
+// the old "mysql" ADOdb driver relies on the mysql_* functions removed in PHP 7
+if ($db_type=='mysql') $db_type='mysqli';
 include ('./adodb/adodb.inc.php');
 // be compatible with adodb version 1.80
 $ADODB_FETCH_MODE=ADODB_FETCH_DEFAULT;

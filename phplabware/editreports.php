@@ -33,7 +33,7 @@ if (!$tablename)
    $tablename=$editreport;
 
 // this needs to be done before headers are sent in printheader
-while((list($key, $val) = each($_POST))) {
+foreach ($_POST as $key => $val) {
    if (substr($key, 0, 9) == 'expreport') { 
       $modarray = explode('_', $key);
       export_report($db,$modarray[1]);
@@ -44,7 +44,7 @@ reset($_POST);
 
 printheader($httptitle,false,$jsfiles);
 
-while((list($key, $val) = each($_POST))) {
+foreach ($_POST as $key => $val) {
   if (substr($key, 0, 9) == "modreport") {  
       $modarray = explode("_", $key);
       $tplmessage=mod_report($db,$modarray[1]);
@@ -95,7 +95,7 @@ echo "<h3 align='center'>Edit report templates for table <i>$tablelabel</i></h3>
 
 echo "<form method='post' name='reportform' id='repedit' enctype='multipart/form-data' ";
 $dbstring=$PHP_SELF;
-echo "action='$dbstring?editreport=$editreport&".SID."'>\n"; 
+echo "action='$dbstring?editreport=$editreport'>\n"; 
 
 // Tableheader
 echo "<table align='center' border='0' cellpadding='2' cellspacing='0'>\n";

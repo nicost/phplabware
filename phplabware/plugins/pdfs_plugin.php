@@ -59,7 +59,7 @@ function plugin_add ($db,$tableid,$id)
 function plugin_check_data($db,&$field_values,$table_desc,$modify=false) 
 {
 
-   global $HTTP_POST_FILES;
+   // uses $_FILES superglobal
    // we need some info from the database
    $tableid=get_cell($db,'tableoftables','id',"table_desc_name",$table_desc);
    $pdftable=get_cell($db,"tableoftables","real_tablename","table_desc_name",$table_desc);
@@ -67,10 +67,10 @@ function plugin_check_data($db,&$field_values,$table_desc,$modify=false)
    $journaltable=get_cell($db,$table_desc,"associated_table","columnname","journal");
 
    // some browsers do not send a mime type??  
-   if (is_readable($HTTP_POST_FILES['file']['tmp_name'][0])) {
-      if (!$HTTP_POST_FILES['file']['type'][0]) {
+   if (is_readable($_FILES['file']['tmp_name'][0])) {
+      if (!$_FILES['file']['type'][0]) {
          // we simply force it to be a pdf risking users making a mess
-         $HTTP_POST_FILES['file']['type'][0]='application/pdf';
+         $_FILES['file']['type'][0]='application/pdf';
       }
    }
    // avoid problems with spaces and the like
@@ -87,13 +87,11 @@ function plugin_check_data($db,&$field_values,$table_desc,$modify=false)
       }
    }
 
-   // this will protect quotes in the imported data
-   set_magic_quotes_runtime(1);
 
    if ($pmid) {
       // rename file to pmid.pdf
-      if ($HTTP_POST_FILES['file']['name'][0]) {
-         $HTTP_POST_FILES['file']['name'][0]=$field_values['pmid'].'.pdf';
+      if ($_FILES['file']['name'][0]) {
+         $_FILES['file']['name'][0]=$field_values['pmid'].'.pdf';
       }
       // get data from pubmed and parse
       $pubmedinfo=@file("http://www.ncbi.nlm.nih.gov/entrez/utils/pmfetch.fcgi?db=PubMed&id=$pmid&report=abstract&mode=text");
@@ -154,7 +152,6 @@ function plugin_check_data($db,&$field_values,$table_desc,$modify=false)
       }
       else {
          echo "<h3>Failed to import the Pubmed data</h3>\n";
-         set_magic_quotes_runtime(0);
          return true;
       }
    }
@@ -162,24 +159,21 @@ function plugin_check_data($db,&$field_values,$table_desc,$modify=false)
    // do a final check to see if we can commit these data
    if (!($field_values['title'] && $field_values['author'])) {
       echo "<h3>Please enter a Pubmed ID or provide at least the authors and title of this paper</h3>\n";
-      set_magic_quotes_runtime(0);
       return false;
    }
 
    // check if there is a file (in database for modify, in _POST_FILES for add)
-   if ($modify && !$HTTP_POST_FILES['file']['tmp_name'][0]) {
+   if ($modify && !$_FILES['file']['tmp_name'][0]) {
       // check in database whether there already is a file uploaded
       $r=$db->Execute("SELECT id FROM files 
                     WHERE tablesfk=$tableid AND ftableid={$field_values['id']}");
       if (isset($r->fields[0])) { 
          $file_uploaded=true;
       }
-   } elseif ($HTTP_POST_FILES['file']['tmp_name'][0]) {
+   } elseif ($_FILES['file']['tmp_name'][0]) {
          $file_uploaded=true;
    }
 
-   // some stuff goes wrong when this remains on
-   set_magic_quotes_runtime(0);
 
    if (!$file_uploaded) {
       // no file uploaded, try to fetch it directly 
@@ -282,7 +276,7 @@ function fetch_pdf($pmid,$journal)
           * grep the base of the url and handle all know cases accordingly.
           * This is where we'll have to write grabbers for each journal
           */
-         get_host_getstring($link,&$host,&$getstring); 
+         get_host_getstring($link,$host,$getstring); 
 //echo "host: $host, getstring: $getstring.<br>";
          /**
           * Some links immediately link through to other (journal) sites
@@ -321,7 +315,7 @@ Location: ') {
               */
              $website=read_web_page($host,$getstring,$header,$body,true,5); 
              $linktopdf=get_location($header);
-             get_host_getstring($linktopdf,&$pdfhost,&$pdfgetstring); 
+             get_host_getstring($linktopdf,$pdfhost,$pdfgetstring); 
              if (do_pdf_download($pdfhost,$pdfgetstring,'file')) {
                  return true;
              }
@@ -398,7 +392,7 @@ Location: ') {
                 */
                 $linktopdf=get_location($header);
 //echo "LINKTOPDF: $linktopdf.<br>\n";
-                get_host_getstring($linktopdf,&$pdfhost,&$pdfgetstring); 
+                get_host_getstring($linktopdf,$pdfhost,$pdfgetstring); 
                 /**
                  * It seems that we can now find the link to the pdf by taking
                  * the part after DynaPage.taf?file= up to the first _
@@ -539,13 +533,13 @@ Location: ') {
 
 
 /**
- * Given a host and url(the part after the host), downloads a pdf and stores info in HTTP_POST_FILES
+ * Given a host and url(the part after the host), downloads a pdf and stores info in $_FILES
  * 
  * @author Nico Stuurman
  */
 function do_pdf_download ($host,$url,$fieldname) 
 {
-   global $HTTP_POST_FILES, $system_settings;
+   global $system_settings;
 
 //echo "$host/$url<br>";
    // download the pdf, using a netsocket so that we can use the header
@@ -591,7 +585,7 @@ function do_pdf_download ($host,$url,$fieldname)
       if (version_compare(phpversion(),'4.3','<')) {
          $command="curl \"http://$host$url\" -o $tmpfile";
 //echo "$command.<br>";
-         `$command`;
+         shell_exec("$command");
          //`curl $host$url -o $tmpfile`; 
       } else {
          $fout=fopen ($tmpfile,'w');
@@ -606,11 +600,11 @@ function do_pdf_download ($host,$url,$fieldname)
    }
 
    // set relevant keys in $_POST:
-   $HTTP_POST_FILES[$fieldname]['tmp_name'][0]=$tmpfile;
-   $HTTP_POST_FILES[$fieldname]['name'][0]='pdf.pdf';
-   $HTTP_POST_FILES[$fieldname]['type'][0]='application/pdf';
-   $HTTP_POST_FILES[$fieldname]['size'][0]=filesize($tmpfile);
-   $HTTP_POST_FILES[$fieldname]['error'][0]=0;
+   $_FILES[$fieldname]['tmp_name'][0]=$tmpfile;
+   $_FILES[$fieldname]['name'][0]='pdf.pdf';
+   $_FILES[$fieldname]['type'][0]='application/pdf';
+   $_FILES[$fieldname]['size'][0]=filesize($tmpfile);
+   $_FILES[$fieldname]['error'][0]=0;
 
    /**
     * If we made it here we are doing OK
@@ -705,14 +699,14 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
    $files=get_files($db,$tableinfo->name,$id,$columnid,1);
    if ($files) {
       echo "<tr><th>Files:</th>\n<td>";
-      for ($i=0;$i<sizeof($files);$i++) {
+      for ($i=0;$i<sizeof($files ?? []);$i++) {
          echo $files[$i]["link"]." (".$files[$i]["type"]." file, ".$files[$i]["size"].")<br>\n";
       }
       echo "</tr>\n";
    }
    
    echo "<tr><th>Links:</th><td colspan=7><a href='$PHP_SELF?tablename=".$tableinfo->name."&showid=$id&";
-   echo SID;
+   echo '';
    echo "'>".$system_settings["baseURL"].getenv("SCRIPT_NAME")."?tablename=".$tableinfo->name."&showid=$id</a> (This page)<br>\n";
 
    echo "<a href='http://www.ncbi.nlm.nih.gov/entrez/query.fcgi?";
@@ -728,7 +722,7 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
    show_reports($db,$tableinfo,$id);
 
 ?>   
-<form method='post' id='pdfview' action='<?php echo "$PHP_SELF?tablename=".$tableinfo->name?>&<?=SID?>'> 
+<form method='post' id='pdfview' action='<?php echo "$PHP_SELF?tablename=".$tableinfo->name?>&'> 
 <?php
    if ($backbutton) {
       echo "<tr>";

@@ -4,7 +4,7 @@
 // updates table pdb to new format
 
 $newtableid=$db->GenID("tableoftables_gen_id_seq");
-$newtablename=pdbs;
+$newtablename='pdbs';
 $newtablelabel="pdbs ";
 unset($hownew);
 while (get_cell($db,"tableoftables","id","tablename",$newtablename)) {
@@ -91,12 +91,12 @@ if ($r) {
 
    // copy data from 'old' pdbs table to the new one
    unset($counter);
-   set_magic_quotes_runtime(1);
    $tablesfk=get_cell($db,"tableoftables","id","real_tablename","pdbs");
    $rcb=$db->Execute("SELECT * FROM pdbs");
    while (!$rcb->EOF && $rcb) {
       $newid=$db->Genid($newtable_realname."_id_seq");
-      $row=$rcb->fields;
+      // escape quotes (previously done by magic_quotes_runtime)
+      $row=array_map(fn($v) => is_string($v) ? db_escape($db,$v) : $v, $rcb->fields);
       $rcopy=$db->Execute("INSERT INTO $newtable_realname VALUES ('$newid','$row[access]','$row[ownerid]','$row[magic]','$row[lastmoddate]','$row[lastmodby]','$row[date]','$row[title]','$row[author]','$row[notes]','$row[pdbid]','$row[file]','$row[pdbid]')");
       if (!$rcopy)
          $failed=true;

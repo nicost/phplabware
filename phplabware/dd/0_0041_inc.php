@@ -4,7 +4,7 @@
 // updates table antibodies and removes settings from tableoftables
 
 $newtableid=$db->GenID("tableoftables_gen_id_seq");
-$newtablename=ab;
+$newtablename='ab';
 $newtablelabel="antibodies";
 unset($hownew);
 while (get_cell($db,"tableoftables","id","tablename",$newtablename)) {
@@ -161,12 +161,12 @@ if ($r) {
 
    // copy data from 'old' protocol table to the new one
    unset($counter);
-   set_magic_quotes_runtime(1);
    $tablesfk=get_cell($db,"tableoftables","id","real_tablename","antibodies");
    $rcb=$db->Execute("SELECT * FROM antibodies");
    while (!$rcb->EOF && $rcb) {
       $newid=$db->Genid($newtable_realname."_id_seq");
-      $row=$rcb->fields;
+      // escape quotes (previously done by magic_quotes_runtime)
+      $row=array_map(fn($v) => is_string($v) ? db_escape($db,$v) : $v, $rcb->fields);
       $rcopy=$db->Execute("INSERT INTO $newtable_realname VALUES ('$newid','$row[access]','$row[ownerid]','$row[magic]','$row[lastmoddate]','$row[lastmodby]','$row[date]','$row[name]','$row[antigen]','$row[notes]','$row[type1]','$row[type5]','$row[type2]','$row[type3]','$row[type4]','$row[location]','$row[files]','$row[buffer]','$row[concentration]','$row[source]','$row[epitope]')");
       if (!$rcopy)
          $failed=true;
@@ -188,7 +188,8 @@ if ($r) {
       $rcj=$db->Execute("SELECT * FROM ab_type$i ORDER BY id");
       while ($rcj && !$rcj->EOF) {
          $newid=$db->Genid($ass_table."_id_seq");
-         $row=$rcj->fields;
+         // escape quotes (previously done by magic_quotes_runtime)
+         $row=array_map(fn($v) => is_string($v) ? db_escape($db,$v) : $v, $rcj->fields);
          $rcj_copy=$db->Execute("INSERT INTO $ass_table VALUES ('$newid','$row[sortkey]','$row[type]','$row[type]')");
          if (!$rcj_copy)
             $failed=true;

@@ -76,7 +76,7 @@ if ($_POST['modify']=='Modify' && $viewid && $tableinfo) {
    // First delete all existing entries
    $db->Execute("DELETE FROM tableviews WHERE userid={$USER['id']} AND viewnameid=$viewid AND tableid={$tableinfo->id}");
    // then add them back only if the radiobox was set to 'Y'
-   while (list($key,$value)=each($_POST)) {
+   foreach ($_POST as $key => $value) {
       if ($value=='Y') {
          $v=explode('_',$key);
          if ($v[0]=='tv')
@@ -103,7 +103,7 @@ if ($USER['permissions'] & $SUPER)
    $r=$db->Execute ("SELECT label,tablename FROM tableoftables ORDER by sortkey ");
 else {
    // JOIN for mysql
-//   if ($db_type=='mysql')
+//   if (str_starts_with($db_type,'mysql'))
       $r=$db->Execute("SELECT tableoftables.label,tableoftables.tablename FROM tableoftables LEFT JOIN groupxtable_display ON tableoftables.id=groupxtable_display.tableid WHERE groupxtable_display.groupid IN ({$USER['group_list']}) ORDER BY tableoftables.sortkey");
 //   else
       // subselect for the rest
@@ -117,7 +117,7 @@ echo "<td align='center'>Views: ";
 // when tablename was not set we not to alter our query:
 if ($tableinfo->id)
    $tablerequirement="AND tableviews.tableid={$tableinfo->id}";
-if ($db_type=='mysql')
+if (str_starts_with($db_type,'mysql'))
    $r=$db->Execute ("SELECT DISTINCT viewname,viewnames.viewnameid FROM viewnames LEFT JOIN tableviews ON viewnames.viewnameid=tableviews.viewnameid WHERE tableviews.userid={$USER['id']} $tablerequirement AND tableviews.viewmode=1");
 else
    $r=$db->Execute ("SELECT viewname,viewnameid FROM viewnames WHERE viewnameid IN (SELECT viewnameid FROM tableviews WHERE userid={$USER['id']} $tablerequirement AND viewmode=1)");

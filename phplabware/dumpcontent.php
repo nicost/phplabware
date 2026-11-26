@@ -92,7 +92,7 @@ $filedir=$tmpdir.'/files/';
 $filetable=$tmpdir.'/files.txt';
 // since it is a tmp dir we can destroy all content (right?)
 if (file_exists($filedir))
-   `rm -rf {$filedir}*`;
+   shell_exec("rm -rf {$filedir}*");
 else
    mkdir ($filedir);
 
@@ -141,7 +141,7 @@ while ($r->fields['id'] && !$r->EOF) {
          if ($row['datatype']=='file') {
             $files=get_files($db,$tableinfo->name,$row['recordid'],$row['columnid'],0);
             fwrite ($fp,$pre_seperator);
-            for ($i=0;$i<sizeof($files);$i++) {
+            for ($i=0;$i<sizeof($files ?? []);$i++) {
                $filecounter++;
                // write a temp table with all the file info,and provide an comma separated list of ids to that table here
                fwrite ($ff,++$filenr."\t".$files[$i]['name']."\t".$files[$i]['mime']."\t".$files[$i]['size']."\t".$files[$i]['type']."\n");

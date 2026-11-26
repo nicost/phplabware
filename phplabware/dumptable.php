@@ -48,6 +48,13 @@ $table_desc=get_cell($db,'tableoftables','table_desc_name','tablename',$tablenam
 $table_label=get_cell($db,'tableoftables','label','tablename',$tablename);
 $table_plugin=get_cell($db,'tableoftables','plugin_code','tablename',$tablename);
 
+// internal tables (such as the linkbar) have no description table and can not be exported
+if (!$table_desc) {
+   echo "<h3 align='center'>Table <i>$tablename</i> can not be exported.</h3>\n";
+   printfooter($db, $USER);
+   exit();
+}
+
 // open file to write output to
 $outfile=$system_settings['tmpdir']."/$tablename.php";
 $fp=fopen($outfile,'w');
@@ -126,7 +133,7 @@ fwrite ($fp, 'if ($r) {
 $desc_fields="sortkey,label,columnname,display_table,display_record,required,type,datatype,associated_table,associated_column,associated_local_key,key_table,thumb_x_size,thumb_y_size,link_first,link_last,modifiable";
 $ADODB_FETCH_MODE=ADODB_FETCH_NUM;
 $s=$db->Execute("SELECT $desc_fields FROM $table_desc");
-while (!$s->EOF) {
+while ($s && !$s->EOF) {
    fwrite ($fp,'$newid=$db->GenID("$newtable_desc_name"."_id");');
    fwrite ($fp,'
       $db->Execute("INSERT INTO $newtable_desc_name VALUES($newid');
@@ -188,7 +195,7 @@ while (!$s->EOF) {
    $s->MoveNext();
 }
 // if there were associated local columns in the description table, create those link now
-fwrite ($fp,"\n".'for ($i=0;$i<sizeof($lid);$i++) {'."\n");
+fwrite ($fp,"\n".'for ($i=0;$i<sizeof($lid ?? []);$i++) {'."\n");
 fwrite ($fp,'   // find local associated column'."\n");
 fwrite ($fp,'   $r=$db->Execute("SELECT id FROM $newtable_desc_name WHERE columnname=\'{$lasscolumnname[$i]}\'");'."\n");
 fwrite ($fp,'   $db->Execute("UPDATE $newtable_desc_name SET associated_local_key='.'\'{$r->fields[0]}\' WHERE id=\'{$lid[$i]}\'");'."\n");
@@ -208,7 +215,7 @@ if ($fieldname=='id')
 fwrite ($fp,"         $fieldname $fieldtype $extra");
 $s->MoveNext();
 */
-while (!$s->EOF) {
+while ($s && !$s->EOF) {
    unset ($extra);
    $fieldname=$s->fields[2];
    $fieldtype=$s->fields[6];

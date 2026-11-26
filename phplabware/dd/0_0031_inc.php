@@ -34,7 +34,7 @@ $db->Execute("CREATE INDEX usersxgroups_groupid ON usersxgroups(groupsid)");
 $db->Execute("ALTER TABLE groups ADD COLUMN power int");
 
 // Make a table that allows showing different tables to different groups
-if ($db_type=="mysql")
+if (str_starts_with($db_type,'mysql'))
    $db->Execute("CREATE TABLE groupxtable_display (
 		groupid int,
 		tableid int,

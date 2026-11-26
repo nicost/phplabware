@@ -39,7 +39,7 @@ function plugin_add ($db,$tableid,$id)
 // will fail!
 function plugin_check_data($db,&$fieldvalues,$table_desc,$modify=false) 
 {
-   global $HTTP_POST_VARS, $HTTP_POST_FILES;
+   // uses $_POST and $_FILES superglobals
 
 
 # Genbank entry parsing constants
@@ -50,11 +50,11 @@ $FEATURECOL=5;
 $FEATUREVALCOL=21;
 
    // we can not demand a file to be there since this might be a modify
-   if (is_readable($HTTP_POST_FILES["gbfile"]["tmp_name"][0])) {
+   if (is_readable($_FILES["gbfile"]["tmp_name"][0])) {
       // force the mime-type to be pdb compliant
-       $HTTP_POST_FILES["gbfile"]["type"][0]="chemical/seq-na-genbank";  
+       $_FILES["gbfile"]["type"][0]="chemical/seq-na-genbank";  
 
-$lines = file($HTTP_POST_FILES["gbfile"]["tmp_name"][0]);
+$lines = file($_FILES["gbfile"]["tmp_name"][0]);
 $feature_section=FALSE;
 $sequence_section=FALSE;
 

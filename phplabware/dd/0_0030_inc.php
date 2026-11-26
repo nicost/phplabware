@@ -15,7 +15,7 @@
   *  option) any later version.                                              *
   \**************************************************************************/ 
 
-if ($db_type=="mysql")
+if (str_starts_with($db_type,'mysql'))
    $db->Execute("CREATE TABLE trust (
               tableid int,
               recordid int,

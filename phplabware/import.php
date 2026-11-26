@@ -71,7 +71,8 @@ $httptitle.=' Import data';
 printheader($httptitle,false,$jsfile);
 $tmpdir=$system_settings['tmpdir'];
 
-if (!($permissions & $USER)) {
+// was "$permissions & $USER" (an array, which PHP 5 silently cast to 1, i.e. $ACTIVE)
+if (!($permissions & $ACTIVE)) {
    navbar($USER['permissions']);
    echo "<h3 align='center'><b>Sorry, this page is not for you</B></h3>";
    printfooter($db,$USER);
@@ -199,8 +200,8 @@ function check_input ($tableinfo, &$fields, $to_fields, $field_types, $field_dat
    for ($i=0;$i<$nrfields;$i++) {
       if ($fields[$i]) {
          // strip quotes semi-inteligently  Can not use trim when php <4.1
-         if ($fields[$i]{0}==$fields[$i]{strlen($fields[$i])-1} &&
-             ($fields[$i]{0}=="\"" || $fields[$i]{0}=="'") )
+         if ($fields[$i][0]==$fields[$i][strlen($fields[$i])-1] &&
+             ($fields[$i][0]=="\"" || $fields[$i][0]=="'") )
             $fields[$i]=substr($fields[$i],1,-1);
          if ($field_datatypes[$i]=='pulldown') {
             // see if we have this value already, otherwise make a new entry in the type table....
@@ -247,7 +248,7 @@ function check_input ($tableinfo, &$fields, $to_fields, $field_types, $field_dat
             elseif($field_types[$i]=='float')
                $fields[$i]=(float)$fields[$i];
             else
-               $fields[$i]=addslashes($fields[$i]);
+               $fields[$i]=db_escape($db,$fields[$i]);
          }
       }
       //return $fields;
@@ -333,7 +334,7 @@ if ($_POST['assign']=='Import Data') {
    // Here we query for them 
    $rseq=$db->Execute("SELECT columnname FROM $desc WHERE datatype='sequence'");
 
-   $table_link="general.php?tablename=$table_label"."&".SID;
+   $table_link="general.php?tablename=$table_label"."";
 
    // fill the tmp table with file related data
    // Files are only imported through the phplabwaredump directory 
@@ -359,9 +360,9 @@ if ($_POST['assign']=='Import Data') {
           while (!feof($ft)) {
              $line=chop(fgets($ft,1024));
              $columnvalues=explode("\t",$line);
+             $cvi=0;
              foreach ($columns as $columnname) {
-                list($t,$value)=each($columnvalues);
-                $row[$columnname]=$value;
+                $row[$columnname]=$columnvalues[$cvi++] ?? null;
              }
              if ($line)
                 $db->Execute($db->GetInsertSQL($rs,$row));
@@ -413,7 +414,7 @@ if ($_POST['assign']=='Import Data') {
             $fields[$i]=(float)$fields[$i];
          }
          else
-            $fields[$i]=addslashes($fields[$i]);
+            $fields[$i]=db_escape($db,$fields[$i]);
       }
    } 
 
@@ -608,7 +609,7 @@ if ($_POST['dataupload']=='Continue' && may_write($db,$tableid,false,$USERAS)) {
          echo "<h3 align='center'>Import Data(2): Assign fields to Columns of table <i>$tablename</i></h3>\n";
          echo "<form method='post' id='procesdata' enctype='multipart/form-data' ";
          $dbstring=$PHP_SELF;
-         echo "action='$dbstring?".SID."'>\n"; 
+         echo "action='$dbstring'>\n"; 
          echo "<input type='hidden' name='tmpfile' value='$filename'>\n";
  	 if ($localfile)
             echo "<input type='hidden' name='localfile' value='true'>\n";
@@ -675,7 +676,7 @@ if ($USERAS && !may_write($db,$tableid,false,$USERAS)) {
 echo "<h3 align='center'>$string</h3>";
 echo "<h3 align='center'>Import Data(1): Select File, delimiter, and Table to import data into</h3>\n";
 echo "<form method='post' id='importdata' enctype='multipart/form-data' ";
-$dbstring=$PHP_SELF;echo "action='$dbstring?".SID."'>\n"; 
+$dbstring=$PHP_SELF;echo "action='$dbstring'>\n"; 
 echo "<table align='center' border='0' cellpadding='5' cellspacing='0'>\n";
 
 echo "<tr>\n";

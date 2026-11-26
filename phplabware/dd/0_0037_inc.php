@@ -3,7 +3,7 @@
 
 
 $newtableid=$db->GenID("tableoftables_gen_id_seq");
-$newtablename=pdfsw;
+$newtablename='pdfsw';
 $newtablelabel="pdfs";
 unset($hownew);
 while (get_cell($db,"tableoftables","id","tablename",$newtablename)) {
@@ -126,12 +126,12 @@ if ($r) {
 
 
    // copy data from 'old' pdfs table to the new one
-   set_magic_quotes_runtime(1);
    $tablesfk=get_cell($db,"tableoftables","id","real_tablename","pdfs");
    $rcb=$db->Execute("SELECT * FROM pdfs");
    while (!$rcb->EOF && $rcb) {
       $newid=$db->Genid($newtable_realname."_id_seq");
-      $row=$rcb->fields;
+      // escape quotes (previously done by magic_quotes_runtime)
+      $row=array_map(fn($v) => is_string($v) ? db_escape($db,$v) : $v, $rcb->fields);
       $rcopy=$db->Execute("INSERT INTO $newtable_realname VALUES ('$newid','$row[access]','$row[ownerid]','$row[magic]','$row[lastmoddate]','$row[lastmodby]','$row[date]','$row[type2]','$row[file]','$row[author]','$row[type1]','$row[fpage]','$row[lpage]','$row[title]','$row[abstract]','$row[notes]','$row[volume]','$row[year]','$row[pmid]')");
       if (!$rcopy)
          $failed=true;
@@ -150,7 +150,8 @@ if ($r) {
    $rcj=$db->Execute("SELECT * FROM pd_type1 ORDER By id");
    while ($rcj && !$rcj->EOF) {
       $newid=$db->Genid($ass_tablej."_id_seq");
-      $row=$rcj->fields;
+      // escape quotes (previously done by magic_quotes_runtime)
+      $row=array_map(fn($v) => is_string($v) ? db_escape($db,$v) : $v, $rcj->fields);
       $rcj_copy=$db->Execute("INSERT INTO $ass_tablej VALUES ('$newid','$row[sortkey]','$row[type]','$row[typeshort]')");
       if (!$rcj_copy)
          $failed=true;

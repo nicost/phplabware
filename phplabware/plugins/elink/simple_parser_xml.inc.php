@@ -9,11 +9,12 @@
  * In the current setting, the data will be read from a filehandle, it could be easily modified to read from other data sources.
  * @author Nico Stuurman
  */
+#[AllowDynamicProperties]
 class simple_parser_xml
 {
 
     //#########Constructor#############
-    function simple_parser_xml($filehandle) 
+    function __construct($filehandle) 
     {
         $this->filehandle=$filehandle;
     }
@@ -44,8 +45,8 @@ class simple_parser_xml
              break;
              case 'complete':
                   array_push($hash_stack, $val['tag']);
-                  eval("\$this->content[\$a]['" . implode($hash_stack, "']['") . "'] = \"{$val['value']}\";\$a++;");
-                  //eval("\$this->content['" . implode($hash_stack, "']['") . "'] = \"{$val['value']}\";");
+                  eval("\$this->content[\$a]['" . implode("']['", $hash_stack) . "'] = \"{$val['value']}\";\$a++;");
+                  //eval("\$this->content['" . implode("']['", $hash_stack) . "'] = \"{$val['value']}\";");
                   array_pop($hash_stack);
              break;
              }

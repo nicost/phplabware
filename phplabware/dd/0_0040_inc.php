@@ -3,7 +3,7 @@
 // creates table IPnumbers
 
 $newtableid=$db->GenID("tableoftables_gen_id_seq");
-$newtablename=ipnumbers;
+$newtablename='ipnumbers';
 $newtablelabel="IP";
 unset($hownew);
 while (get_cell($db,"tableoftables","id","tablename",$newtablename)) {

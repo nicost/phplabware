@@ -4,7 +4,7 @@
 $tablename ='usersettings';
 $dict_062=NewDataDictionary($db);
 $fields='id I NotNull, userid I NotNull, ip0 I NotNull, ip1 I NotNull, ip2 I NotNull,ip3 I NotNull,settings X\n';
-$options=array('mysql'=>' TYPE=ISAM');
+$options=array('mysql'=>' ENGINE=MyISAM');
 $sqlArray=$dict_062->CreateTableSQL($tablename,$fields,$options);
 $dict_062->ExecuteSQLArray($sqlArray);
 // and make indices on them

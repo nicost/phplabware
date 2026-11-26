@@ -30,6 +30,7 @@ work for any of the available databases.
 require_once('./plugins/elink/postbox_class.php');
 require_once('./plugins/elink/simple_parser_xml.inc.php');
 
+#[AllowDynamicProperties]
 class eutils_link 
 {
 
@@ -53,7 +54,7 @@ class eutils_link
 
 //#############Class Constructor######################
     // We'll take a list (array) of ids and feed these to NCBI
-    function eutils_link($id='') 
+    function __construct($id='') 
     {
         if($id!='') {
             if (!is_array($id)) {

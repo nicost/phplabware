@@ -15,14 +15,24 @@
   \**************************************************************************/  
 
 /**
+ * Escapes a string for use inside a single-quoted SQL literal, using the
+ * database driver's own rules (addslashes() is wrong for PostgreSQL with
+ * standard_conforming_strings, the default since PostgreSQL 9.1).
+ */
+function db_escape($db, $s) {
+   return substr($db->qStr((string)$s), 1, -1);
+}
+
+/**
  *  class to get and store browser/OS info
  *
  */
+#[AllowDynamicProperties]
 class cl_client {
    var $browser;
    var $OS;
 
-   function cl_client () {
+   function __construct() {
       $HTTP_USER_AGENT = getenv ('HTTP_USER_AGENT');
       $temp = strtolower ($HTTP_USER_AGENT);
       if (strstr($temp, "opera"))
@@ -137,12 +147,11 @@ function randomImage($imagedir) {
          $j++;
       }
    }
-   $filecount=sizeof ($imagearray);
+   $filecount=sizeof($imagearray ?? []);
    // no files
    if (!$filecount)
       return false;
    // 'select' a random file
-   srand((double)microtime()*1000000);
    if ($filecount>1)
       $filenr=rand (0,$filecount-1);
    else
@@ -158,7 +167,7 @@ function randomImage($imagedir) {
  */
 function url_get_string ($url) {
    $get_string=getenv("QUERY_STRING");
-   $sid=SID;
+   $sid='';
    if ($get_string) {
       $url=$url."?$get_string";
       if ($sid)
@@ -319,7 +328,7 @@ function navbar($permissions) {
       // construct link menu
       if ($permissions) {
          $r=$db->Execute("select display from tableoftables where tablename ='linkbar'");
-         if ($r->fields[0]=='1') {
+         if ($r && $r->fields[0]=='1') {
             $linkr=$db->Execute("select label,linkurl,target from linkbar where display ='Y' ORDER by sortkey");
             if ($linkr) {
                $linkmenu="<select name='themenu' onchange='linkmenu(this)'>\n";
@@ -362,9 +371,9 @@ function navbar($permissions) {
                $label=$records->fields['label'];
                $linkname='';
                if ($scriptname=='')
-                  $linkname="general.php?tablename=$tabname&amp;".SID;
+                  $linkname="general.php?tablename=$tabname";
                else 
-                  $linkname=$scriptname.'?'.SID;
+                  $linkname=$scriptname.'?';
                // Allow use of separators, everything that starts with three dashes will not result in a link
                if (substr($label,0,3)=='---')
                   $tablemenu.="   <option value=''>$label</option>\n";    
@@ -380,12 +389,10 @@ function navbar($permissions) {
       $systemmenu="<select name='systemmenu' onchange='linkmenu(this)'>\n";
       $systemmenu.="<option value=''>--System--</option>\n";
       $SID="";
-      if (SID)
-         $SID="?".SID;
       if ($permissions) {
-         $systemmenu.="   <option value=\"users.php?type=me&amp;dummy=true&amp;".SID."\">my settings</option>\n";
+         $systemmenu.="   <option value=\"users.php?type=me&amp;dummy=true\">my settings</option>\n";
          if ($permissions & $WRITE)
-            $systemmenu.="   <option value='views.php?".SID."'>table views</option>\n";
+            $systemmenu.="   <option value='views.php'>table views</option>\n";
       }
       if ($permissions & $ADMIN)
          $systemmenu.="   <option value='users.php$SID'>users</option>\n";
@@ -454,9 +461,9 @@ function navbar($permissions) {
                   $label=$records->fields['label'];
                   $linkname="";
                   if ($scriptname=='')
-                     $linkname="general.php?tablename=$tabname&amp;".SID;
+                     $linkname="general.php?tablename=$tabname";
                   else 
-                     $linkname=$scriptname.'?'.SID;
+                     $linkname=$scriptname.'?';
                   echo "      <td style='width: 20%' align='center'><a href=\"$linkname\">$label</a></td>\n";
                   $count++;
 	       }
@@ -477,25 +484,25 @@ function navbar($permissions) {
       echo "<tr bgcolor='eeeeff' align='center'>";
       if ($permissions) {
          ?>
-      <td align='center'><a href="users.php?type=me&amp;<?=SID?>">settings</a></td>
+      <td align='center'><a href="users.php?type=me&amp;">settings</a></td>
 <?php 
       }
       if ($permissions & $ADMIN) {
          ?>      
-      <td align='center'><a href="users.php?<?=SID?>">users</a></td>
+      <td align='center'><a href="users.php?">users</a></td>
 <?php
       }
       if ($permissions & $SUPER) {
          ?>
-      <td align='center'><a href="groups.php?<?=SID?>">groups</a></td>
-      <td align='center'><a href="tablemanage.php?<?=SID?>">tables</a></td>
-      <td align='center'><a href="linkbar.php?<?=SID?>">linkbar</a></td>
-      <td align='center'><a href="setup.php?<?=SID?>">system</a></td>
+      <td align='center'><a href="groups.php?">groups</a></td>
+      <td align='center'><a href="tablemanage.php?">tables</a></td>
+      <td align='center'><a href="linkbar.php?">linkbar</a></td>
+      <td align='center'><a href="setup.php?">system</a></td>
 <?php
       }
       if ($permissions) {
          ?>
-      <td  align='right'><a href="logout.php?<?=SID?>">logout</a>&nbsp;</td>
+      <td  align='right'><a href="logout.php?">logout</a>&nbsp;</td>
 <?php
       }
       else
@@ -540,8 +547,7 @@ function printheader($title,$head=false, $jsfiles=false) {
 <HEAD>
 <?php 
 echo $head;
-if (array_key_exists('javascript_enabled', $_SESSION) && 
-      $_SESSION['javascript_enabled'] && 
+if (!empty($_SESSION['javascript_enabled']) && 
       $USER['settings']['menustyle']) {
    echo "\n<script type='text/javascript' language='Javascript'>\n<!--\n";
 
@@ -563,7 +569,7 @@ if (array_key_exists('javascript_enabled', $_SESSION) &&
 if ($mode<>'menu') {
       $links_per_row=5;
       $r=$db->Execute("select display from tableoftables where tablename ='linkbar'");
-      if ($r->fields[0]=='1') {
+      if ($r && $r->fields[0]=='1') {
          $linkr=$db->Execute("select label,linkurl,target from linkbar where display ='Y' ORDER by sortkey");
          if ($linkr) {
 	    $count=0;

@@ -31,7 +31,7 @@ if (!($USER['permissions'] & $SUPER)) {
 }
 
 
-while((list($key, $val) = each($_POST))) {
+foreach ($_POST as $key => $val) {
   if ($key== 'linkdisplay'){
       $linkch=$_POST['link_display'];
       $r=$db->Execute("UPDATE tableoftables SET display = '$linkch' where tablename = 'linkbar'");
@@ -69,7 +69,7 @@ navbar($USER['permissions']);
 
 echo "<form method='post' id='linkbarform' enctype='multipart/form-data' ";
 $dbstring=$PHP_SELF;
-echo "action='$dbstring?".SID."'>\n"; 
+echo "action='$dbstring'>\n"; 
 
 echo "<table align='center'>\n";
 $rr=$db->Execute("SELECT display FROM tableoftables where tablename='linkbar'");

@@ -53,6 +53,7 @@ function plugin_getvalues($db,&$allfields,$id)
    if (!$id)
       return false;
    for ($i=0; $i<sizeof($allfields); $i++) {
+      if (!is_array($allfields[$i])) continue;
       if ($allfields[$i]["name"]=="mipnumber") {
          $ipnumber=$allfields[$i]["values"];
          $ipoffset=$i;

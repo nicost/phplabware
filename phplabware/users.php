@@ -139,7 +139,7 @@ function modify ($db, $type) {
    // quote all bad characters:
    foreach ($_POST as $key=>$value) {
       if (!is_array($_POST[$key])) {
-         $_POST[$key]=addslashes($value);
+         $_POST[$key]=db_escape($db,$value);
       }
    }
  
@@ -278,8 +278,11 @@ function show_user_form ($type) {
    while ($fieldname) {
       global ${$fieldname};
       ${$fieldname} = str_replace('"','&quot;',${$fieldname});
-      $fieldname=strtok(","); 
+      $fieldname=strtok(",");
    }
+   // these are bit masks; PHP 8 refuses bitwise operations on empty strings
+   $permissions=(int)$permissions;
+   $permissions2=(int)$permissions2;
 
    if($perms)
       for ($i=0; $i<sizeof($perms); $i++)
@@ -304,7 +307,7 @@ function show_user_form ($type) {
       return false;
    }
 ?>
-<form method='post' action='<?php echo $PHP_SELF?>?<?=SID?>'>
+<form method='post' action='<?php echo $PHP_SELF?>?'>
 <?php
    echo "<input type='hidden' name='id' value='$id'>\n";
    echo "<table align='center'>\n";
@@ -518,7 +521,7 @@ $del=false;
 $mod=false;
 if ($_POST) {
    //determine wether or not the remove-command is given and act on it
-   while((list($key, $val) = each($_POST))) {
+   foreach ($_POST as $key => $val) {
       if (substr($key, 0, 3) == "del") {
          $delarray = explode("_", $key);
          $del = true; 
@@ -577,7 +580,7 @@ else {
    }
    echo "</h5></caption>\n";
 ?>
-<form method='post' name='form' action='<?php echo $PHP_SELF?>?<?=SID?>'>
+<form method='post' name='form' action='<?php echo $PHP_SELF?>?'>
 <?php
    // set database query
    $db_query = "SELECT * FROM users";

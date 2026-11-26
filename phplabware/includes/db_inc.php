@@ -16,6 +16,7 @@
   *  option) any later version.                                              *
   \**************************************************************************/       
 
+#[AllowDynamicProperties]
 class tableinfo {
    var $short;
    var $realname;
@@ -26,7 +27,7 @@ class tableinfo {
    var $id;
 
    // hackers way of overloading
-   function tableinfo ($db,$realname=false,$id=false) {
+   function __construct($db,$realname=false,$id=false) {
       global $_GET;
 
       if ($id)
@@ -49,16 +50,6 @@ class tableinfo {
 }
 
 
-if (!function_exists('array_key_exists')) {
-   function array_key_exists($find,$array){
-      while ((list($key,$value)=each($array)) && !$test) {
-         if ($key==$find)
-            $test=true;
-      }
-      return $test;
-   }
-}
-
 /**
  * *
  *  Analogue of adodb GetMenu2, but display referenced values (using getvalues)
@@ -80,7 +71,7 @@ function GetValuesMenu ($db,$selectname,$selected,$tablename,$columnname,$wherec
          $v["{$value[0]['recordid']}"]=$value[0]['text'];
       }
       asort($v);
-      while (list ($key,$val)=each($v)) {
+      foreach ($v as $key => $val) {
          if ($key==$selected)
             $selecttext='selected';
          else
@@ -275,7 +266,7 @@ function add ($db,$table,$fields,$fieldvalues,$USER,$tableid) {
                if (isset($fieldvalues[$column]) && 
                         !(is_array($fieldvalues[$column])) && 
                         strlen($fieldvalues[$column])>0)
-	          $values.=",'".addslashes($fieldvalues[$column])."'";
+	          $values.=",".$db->qStr($fieldvalues[$column]);
                else
                   $values.=",NULL";
             }
@@ -307,7 +298,7 @@ function add ($db,$table,$fields,$fieldvalues,$USER,$tableid) {
 function update_mpulldown ($db,$key_table,$recordid,$valueArray) {
    $db->Execute ("DELETE FROM $key_table WHERE recordid=$recordid");
    if (is_array($valueArray)) {
-      while (list($key,$value)=each($valueArray)) {
+      foreach ($valueArray as $key => $value) {
          $db->Execute ("INSERT INTO $key_table VALUES ($recordid,$value)");
       }
    }
@@ -475,7 +466,7 @@ function process_image($db,$fileid,$bigsize)
 
    } else {
       $command = "$convert -sample ".$smallsize."x".$smallsize." $action \"$imagefile\" jpg:$smallthumb";
-      `$command`;
+      shell_exec("$command");
    }
 
    // get size, mime, and type from image file.  
@@ -560,7 +551,7 @@ function upload_files ($db,$tableid,$id,$columnid,$columnname,$USER,$system_sett
       echo "<h3><i>Filedir</i> was not set.  The file was not uploaded. Please contact your system administrator</h3>";
       return false;
    }
-   for ($i=0;$i<sizeof($_FILES[$columnname]['name']);$i++) {
+   for ($i=0;$i<sizeof($_FILES[$columnname]['name'] ?? []);$i++) {
       if (!$fileid=$db->GenID('files_id_seq'))
          return false;
       $originalname=$_FILES[$columnname]['name'][$i];
@@ -630,7 +621,6 @@ function get_files ($db,$table,$id,$columnid,$format=1,$thumbtype='small') {
    $r=$db->Execute("SELECT id,filename,title,mime,type,size FROM files WHERE tablesfk=$tableid AND ftableid=$id AND ftablecolumnid='$columnid'");
    if ($r && !$r->EOF) {
       $i=0;
-      $sid=SID;
       while (!$r->EOF) {
          $filesid=$files[$i]['id']=$r->fields('id');
          $filesname=$files[$i]['name']=$r->fields('filename');
@@ -641,7 +631,7 @@ function get_files ($db,$table,$id,$columnid,$format=1,$thumbtype='small') {
          // if this is an image, we'll send the thumbnail
          $rb=$db->Execute("SELECT id FROM images WHERE id='$filesid'");
          if ($rb->fields(0)) {
-            $text="<img src=showfile.php?id=$filesid&amp;type=$thumbtype&amp;$sid alt='Image'>";
+            $text="<img src=showfile.php?id=$filesid&amp;type=$thumbtype alt='Image'>";
          } 
 	 elseif ($format==1) {
             if (strlen($filestitle) > 0)
@@ -659,12 +649,12 @@ function get_files ($db,$table,$id,$columnid,$format=1,$thumbtype='small') {
             // display the filename in tooltip only when there is an icon and javascript is enabled
             if ($_SESSION['javascript_enabled']) {
                $tip_width=strlen($filesname);
-               $files[$i]['link']="<a href='showfile.php?id=$filesid&amp;$sid' onmouseover=\"this.T_WIDTH=$tip_width;return escape('$filesname')\">$text</a>\n";
+               $files[$i]['link']="<a href='showfile.php?id=$filesid' onmouseover=\"this.T_WIDTH=$tip_width;return escape('$filesname')\">$text</a>\n";
             } else {
-               $files[$i]['link']="<a href='showfile.php?id=$filesid&amp;$sid'>$text</a>\n";
+               $files[$i]['link']="<a href='showfile.php?id=$filesid'>$text</a>\n";
             }
          } else {
-            $files[$i]['link']="<a href='showfile.php?id=$filesid&amp;$sid'>$text</a>\n";
+            $files[$i]['link']="<a href='showfile.php?id=$filesid'>$text</a>\n";
          }
          $r->MoveNext();
          $i++;
@@ -787,13 +777,13 @@ function show_access ($db,$tableid,$id,$USER,$global_settings) {
    else {
       $access=$global_settings['access'];
       // translate the $access string into our new format
-      if ($access{3}=='r')
+      if ($access[3]=='r')
          $gr=1;
-      if ($access{4}=='w')
+      if ($access[4]=='w')
          $gw=1;
-      if ($access{6}=='r')
+      if ($access[6]=='r')
          $er=1;
-      if ($access{7}=='w')
+      if ($access[7]=='w')
          $ew=1;
       $group=get_cell($db,'groups','name','id',$USER['groupid']);
    }
@@ -813,7 +803,7 @@ function show_access ($db,$tableid,$id,$USER,$global_settings) {
    echo "<td>\n<select multiple size='$size' name='trust_read[]'>\n";
    echo "<option>nobody else</option>\n";
    foreach ($user_array as $user) {
-     if (@in_array($user["id"],$ur))
+     if (is_array($ur ?? null) && in_array($user["id"],$ur))
          $selected="selected";
       else
          $selected=false;
@@ -829,7 +819,7 @@ function show_access ($db,$tableid,$id,$USER,$global_settings) {
    echo "<td>\n<select multiple size='$size' name='trust_write[]'>\n";
    echo "<option>nobody else</option>\n";
    foreach ($user_array as $user) {
-     if (@in_array($user["id"],$uw))
+     if (is_array($uw ?? null) && in_array($user["id"],$uw))
          $selected="selected";
       else
          $selected=false;
@@ -855,13 +845,13 @@ function get_access ($fieldvalues,$column) {
    if (!$fieldvalues) {
       $access=$system_settings['access'];
       // translate the $access string into our new format
-      if ($access{3}=='r')
+      if ($access[3]=='r')
          $gr=1;
-      if ($access{4}=='w')
+      if ($access[4]=='w')
          $gw=1;
-      if ($access{6}=='r')
+      if ($access[6]=='r')
          $er=1;
-      if ($access{7}=='w')
+      if ($access[7]=='w')
          $ew=1;
       return ${$column};
    }
@@ -984,7 +974,7 @@ function may_read_SQL_JOIN ($db,$table,$USER) {
 function may_read_SQL ($db,$tableinfo,$USER,$temptable='tempa') {
    global $db_type;
 
-   if ($db_type=='mysql') {
+   if (str_starts_with($db_type,'mysql')) {
       $list=may_read_SQL_JOIN ($db,$tableinfo->realname,$USER);
       if (!$list)
          $list='-1';
@@ -1007,6 +997,7 @@ function may_read_SQL ($db,$tableinfo,$USER,$temptable='tempa') {
  */
 function make_temp_table ($db,$temptable,$r) {
    global $system_settings;
+   $string='';
    $rc=$db->Execute("CREATE TEMPORARY TABLE $temptable (
                      uniqueid int UNIQUE NOT NULL)");
    if ($rc) {
@@ -1017,7 +1008,7 @@ function make_temp_table ($db,$temptable,$r) {
       }
    }
    // INSERT is too slow.  COPY instead from a file.  postgres only!
-   $tmpfile=tempnam($system_settings['tmppsql'],'tmptable');
+   $tmpfile=tempnam($system_settings['tmpdirpsql'] ?? sys_get_temp_dir(),'tmptable');
    $fp=fopen($tmpfile,'w');
    fwrite($fp,$string);
    fflush($fp);
@@ -1105,7 +1096,7 @@ function may_write ($db,$tableid,$id,$USER) {
  *
  * derived from make_SQL_ids but can be called from anywhere 
  */
-function make_SQL_csf ($r,$ids,$field="id",&$column_count) {
+function make_SQL_csf ($r,$ids,$field,&$column_count) {
    if (!$r || $r->EOF)
       return false;
    $r->MoveFirst();
@@ -1160,8 +1151,8 @@ function numerictoSQL (&$tableinfo,$searchterm,$column,$type,$and) {
          $sql.="({$tableinfo->realname}.$column>=$value1 AND {$tableinfo->realname}.$column<=$value2) ";
       }
       elseif (sizeof($rangelist)==1) {
-         if ($commalist[$i]{0}=='<' || $commalist[$i]{0}=='>') {
-            $token=$commalist[$i]{0};
+         if ($commalist[$i][0]=='<' || $commalist[$i][0]=='>') {
+            $token=$commalist[$i][0];
             $commalist[$i]=substr($commalist[$i],1);
          }
          $value=typevalue ($commalist[$i],$type);
@@ -1191,12 +1182,12 @@ function datetoSQL ($searchterm,$column,$and) {
    $timerange=explode('-',$searchterm);
    if (sizeof($timerange) < 2) {
       // we have only one searchterm
-      if ($timerange[0]{0} == '>') {
+      if ($timerange[0][0] == '>') {
          $time=strtotime(substr($timerange[0],1));
          if ($time>0)
             $sql .= "($column>=$time) ";
       }
-      elseif ($timerange[0]{0} == '<') {
+      elseif ($timerange[0][0] == '<') {
          $time=strtotime(substr($timerange[0],1));
          if ($time>0)
             $sql .= "($column<=$time) ";
@@ -1420,7 +1411,7 @@ function search ($db,$tableinfo,$fields,&$fieldvalues,$whereclause=false,$wcappe
    // SELECT part
    $query[0]="SELECT {$tableinfo->realname}.id ";
    // FROM part
-   if ($db_type=='mysql') {
+   if (str_starts_with($db_type,'mysql')) {
       $query[1]='FROM '.$tableinfo->realname.' ';
    } else { // non sql databases use tempb table to determine whether user may read a record. Newer Postgres database need tempb in the SQL statement
       $query[1]='FROM tempb, '.$tableinfo->realname.' ';
@@ -1628,7 +1619,7 @@ function current_page($curr_page, $sname, $num_p_r, $numrows) {
    ${$varname}=$curr_page;
 
    if ( !isset($$varname) && !empty($_SESSION[$varname]) )
-      ${$varname}=$_SESSION[$varname];
+      ${$varname}=(int)$_SESSION[$varname];
 
    // if the current page is out of bound, we'll reset it to 1
    if (${$varname} > ceil($numrows/$num_p_r))
@@ -1637,7 +1628,7 @@ function current_page($curr_page, $sname, $num_p_r, $numrows) {
    // the page number can be set directly or by clicking the next/previous 
    // buttons (see function next_previous_buttons)
    if (!empty($_GET[$varname])) {
-      ${$varname}=$_GET[$varname];
+      ${$varname}=(int)$_GET[$varname];
    }
    if (isset($_GET['next'])) {
       ${$varname}+=1;
@@ -1680,7 +1671,7 @@ function make_search_SQL($db,$tableinfo,$fields,$USER,$search,$searchsort,$where
    } else {
       // This must be a 'Show All'
       // terrible: some postgres version need the temp table in the FROM clause:
-      if ($db_type=='mysql') {
+      if (str_starts_with($db_type,'mysql')) {
          ${$queryname} = "SELECT $fields FROM $tableinfo->realname WHERE $whereclause ORDER BY date DESC";
       } else {
          ${$queryname} = "SELECT $fields FROM tempb, $tableinfo->realname WHERE $whereclause ORDER BY date DESC";
