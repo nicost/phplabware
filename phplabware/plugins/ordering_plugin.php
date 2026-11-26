@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // plugin_inc.php - skeleton file for plugin codes
 // plugin_inc.php - author: Nico Stuurman
@@ -45,6 +47,7 @@ function plugin_display_show ($db,$Allfields,$id)
    global $PHP_SELF, $md, $USER, $tableinfo, $system_settings;
 
    $dbstring=$PHP_SELF;$dbstring.="?";$dbstring.="tablename=".$tableinfo->name."&";
+   $j2=$j2 ?? '';
    echo "<form name='order_form' method='post' id='protocolform' enctype='multipart/form-data' $j2 action='$dbstring'>\n";
 
    echo "<input type='hidden' name='md' value='$md'>\n";
@@ -68,7 +71,7 @@ function plugin_display_show ($db,$Allfields,$id)
 	foreach($notouch as $nolike2)
 		{if ($nowfield2['label'] == $nolike2){$flag=666;}}	
 	if ($flag == 1)
-		{echo "<input type='hidden' name='$nowfield2[name]' value='$nowfield2[values]'>\n";}
+		{echo "<input type='hidden' name='$nowfield2[name]' value='".h($nowfield2['values'])."'>\n";}
 	elseif($flag == 0)
 		{echo "<input type='hidden' name='$nowfield2[name]' value=''>\n";}	
 

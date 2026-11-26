@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // init_inc.php - sets up database connection
 // init_inc.php - author: Nico Stuurman <nicost@sourceforge.net>

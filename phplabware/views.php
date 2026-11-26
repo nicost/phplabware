@@ -142,6 +142,7 @@ echo "<hr>\n";
 // Display modification window
 if ($viewid) {
    // assemble arrays with all columnids that will be displayed
+   $tableview=$recordview=array();
    $r=$db->Execute("SELECT columnid FROM tableviews WHERE viewnameid=$viewid AND viewmode=1");
    while ($r && !$r->EOF) {
       $tableview[]=$r->fields[0];
@@ -160,7 +161,7 @@ if ($viewid) {
    echo "<tr><td>&nbsp;</td><th>Yes</th><th>No</th><th>Yes</th><th>No</th></tr>\n";
    $r=$db->Execute("SELECT label,id FROM {$tableinfo->desname} ORDER BY sortkey");
    while ($r && !$r->EOF) {
-      echo "<tr><td>{$r->fields[0]}</td>";
+      echo "<tr><td>".h($r->fields[0])."</td>";
       if (in_array($r->fields[1],$tableview)) {
          echo "<td align='center'><input type='radio' name='tv_{$r->fields[1]}' checked value='Y'>yes</td>\n";
          echo "<td align='center'><input type='radio' name='tv_{$r->fields[1]}' value='N'>no</td>\n";

@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // plugin_inc.php - skeleton file for plugin codes
 // plugin_inc.php - author: Nico Stuurman
@@ -75,7 +77,8 @@ function plugin_check_data($db,&$field_values,$table_desc,$modify=false)
       }
    }
    // avoid problems with spaces and the like
-   $field_values['pmid']=trim($field_values['pmid']);
+   // a PubMed id is a number (it is used in a URL)
+   $field_values['pmid']=preg_replace('/[^0-9]/','',(string)$field_values['pmid']);
    $pmid=$field_values['pmid'];
 
    
@@ -629,7 +632,8 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
    }
    $column=strtok($tableinfo->fields,",");
    while ($column) {
-      ${$column}=$r->fields[$column];
+      // everything below is only displayed
+      ${$column}=h($r->fields[$column]);
       $column=strtok(",");
    }
    echo "&nbsp;<br>\n";
@@ -637,7 +641,7 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
    echo "<tr>\n";
    echo "<th>Article: </th>\n";
    echo "<td>$title<br>\n$author<br>\n";
-   $text=get_cell($db,$journaltable,"type","id",$journal);
+   $text=h(get_cell($db,$journaltable,"type","id",$journal));
    echo "$text ($pubyear), <b>$volume</b>:$fpage-$lpage\n";
    echo "</td></tr>\n";
    
@@ -647,41 +651,23 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
    }
    // Category
    if ($category) {
-      $type2=get_cell($db,$categorytable,"type","id",$category);
+      $type2=h(get_cell($db,$categorytable,"type","id",$category));
       echo "<tr>\n<th>Category</th>\n";
       echo "<td>$type2</td>\n</tr>\n";
    }
 
    echo "<tr>";
-   $query="SELECT firstname,lastname,email FROM users WHERE id=".(int)$ownerid;
-   $r=$db->Execute($query);
-   if ($r->fields["email"]) {
-      echo "<th>Submitted by: </th><td><a href='mailto:".$r->fields["email"]."'>";
-      echo $r->fields["firstname"]." ".$r->fields["lastname"]."</a> ";
-   }
-   else {
-      echo "<th>Submitted by: </th><td>".$r->fields["firstname"]." ";
-      echo $r->fields["lastname"] ." ";
-   }
+   echo "<th>Submitted by: </th><td>".get_person_link($db,$ownerid);
    $dateformat=get_cell($db,"dateformats","dateformat","id",$system_settings["dateformat"]);
-   $date=date($dateformat,$date);
+   $date=date($dateformat,(int)$date);
    echo "($date)</td>\n";
    echo "</tr>\n";
 
    if ($lastmodby && $lastmoddate) {
       echo "<tr>";
-      $query="SELECT firstname,lastname,email FROM users WHERE id=".(int)$lastmodby;
-      $r=$db->Execute($query);
-      if ($r->fields["email"]) {
-         echo "<th>Last modified by: </th><td><a href='mailto:".$r->fields["email"]."'>";
-         echo $r->fields["firstname"]." ".$r->fields["lastname"]."</a>";
-      }
-      else {
-         echo "<th>Last modified by: </th><td>".$r->fields["firstname"]." ";
-         echo $r->fields["lastname"];
-      }
+      echo "<th>Last modified by: </th><td>".get_person_link($db,$lastmodby);
       $dateformat=get_cell($db,"dateformats","dateformat","id",$system_settings["dateformat"]);
-      $lastmoddate=date($dateformat,$lastmoddate);
+      $lastmoddate=date($dateformat,(int)$lastmoddate);
       echo " ($lastmoddate)</td>\n";
       echo "</tr>\n";
    }
@@ -696,23 +682,24 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
    if ($files) {
       echo "<tr><th>Files:</th>\n<td>";
       for ($i=0;$i<sizeof($files ?? []);$i++) {
-         echo $files[$i]["link"]." (".$files[$i]["type"]." file, ".$files[$i]["size"].")<br>\n";
+         echo $files[$i]["link"]." (".h($files[$i]["type"])." file, ".$files[$i]["size"].")<br>\n";
       }
       echo "</tr>\n";
    }
    
    echo "<tr><th>Links:</th><td colspan=7><a href='$PHP_SELF?tablename=".$tableinfo->name."&showid=$id&";
    echo '';
-   echo "'>".$system_settings["baseURL"].getenv("SCRIPT_NAME")."?tablename=".$tableinfo->name."&showid=$id</a> (This page)<br>\n";
+   echo "'>".h($system_settings["baseURL"].getenv("SCRIPT_NAME"))."?tablename=".$tableinfo->name."&showid=$id</a> (This page)<br>\n";
 
    echo "<a href='http://www.ncbi.nlm.nih.gov/entrez/query.fcgi?";
+   $addget='';
    if ($system_settings["pdfget"])
       $addget="&".$system_settings["pdfget"];
    echo "cmd=Retrieve&db=PubMed&list_uids=$pmid&dopt=Abstract$addget'>This article at Pubmed</a><br>\n";
    echo "<a href='http://www.ncbi.nlm.nih.gov/entrez/query.fcgi?";
    echo "cmd=Link&db=PubMed&dbFrom=PubMed&from_uid=$pmid$addget'>Related articles at Pubmed</a><br>\n";
-   if ($supmat) {
-      echo "<a href='{$supmat}'>Supplemental material</a><br>\n";
+   if (!empty($supmat)) {
+      echo "<a href='".h(safe_url(html_entity_decode($supmat,ENT_QUOTES,'ISO-8859-1')))."'>Supplemental material</a><br>\n";
    }
    echo "</td></tr>\n";;
    show_reports($db,$tableinfo,$id);

@@ -32,7 +32,7 @@ if (!$tableinfo->id) {
    exit();
 }
 
-$reportid=(int)$_GET['reportid'];
+$reportid=(int)($_GET['reportid'] ?? 0);
 $recordid=(int)($_GET['recordid'] ?? 0);
 $tableview=$_GET['tableview'] ?? false;
 $reportoutput=$USER['settings']['reportoutput'] ?? 1;

@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 $hownew=0;
 
 // we don't want Ethan to end up with another ordertable:

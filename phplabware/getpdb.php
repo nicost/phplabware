@@ -2,9 +2,9 @@
 require('./include.php');
 
 // register variables
-$pdbid=$_POST['pdbid'];
+// a PDB id is a short alphanumeric code (and is printed into the page)
+$pdbid=preg_replace('/[^A-Za-z0-9]/','',(string)($_POST['pdbid'] ?? ''));
 
-globalize_vars($post_vars, $_POST,$DBNAME,$DB_DESNAME,$system_settings);
 printheader($httptitle);
 if ($pdbid)
 	{
@@ -20,7 +20,7 @@ echo "<center><h3> This will download pdb files to your local machine<br></cente
 echo "<table border=0 align='center'>\n";
 echo "<tr><th>PDBID:</th><td></td>\n";
 echo "<td><input type='text' name='pdbid' value='$pdbid' size=60>";
-echo "<td colspan=7 align='center'><input type='submit' name='submit' value='$value'>\n";
+echo "<td colspan=7 align='center'><input type='submit' name='submit' value='Download'>\n";
 echo "<input type='submit' name='submit' value='Cancel'></td></tr>\n";
 echo "</table></form>\n";
 

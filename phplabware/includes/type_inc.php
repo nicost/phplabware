@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // type_inc.php -  List, modify, delete and add entries in 'type' tables
 // type_inc.php - author: Nico Stuurman <nicost@soureforge.net>
@@ -101,9 +103,10 @@ function show_type ($db,$table,$name, $tablename=false) {
  
       // get results of each row
       $id = $r->fields['id'];
-      $type = $r->fields['type'];
-      $typeshort = $r->fields['typeshort'];
-      $sortkey = $r->fields['sortkey'];
+      $rawtype = $r->fields['type'];
+      $type = h($r->fields['type']);
+      $typeshort = h($r->fields['typeshort']);
+      $sortkey = h($r->fields['sortkey']);
  
       // print start of row of selected group
       if ($rownr % 2)
@@ -122,8 +125,7 @@ function show_type ($db,$table,$name, $tablename=false) {
          $modstring = "<input type='submit' name='mdtype"."_$id' value='Modify'>";
       }
       $delstring = "<input type='submit' name='dltype"."_$id' value='Remove' ";
-      $delstring .= "Onclick=\"if(confirm('Are you sure the $name \'$type\' ";
-      $delstring .= "should be removed?')){return true;}return false;\">";                                           
+      $delstring .= "Onclick=\"if(confirm(".js_str(html_entity_decode($name,ENT_QUOTES,'ISO-8859-1')." '$rawtype' should be removed?").")){return true;}return false;\">";                                           
       echo "<td align='center'>$modstring $delstring</td>\n";
       echo "</tr>\n";
    

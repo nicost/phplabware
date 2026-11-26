@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
   // auth_inc.php - Takes care of authorization.  
   // auth_inc.php - author: Nico Stuurman <nicost@sourceforge.net> 
@@ -36,6 +38,9 @@ function getUserInfo ($db, $username,$userid)
       echo "Fatal database error.<br>";
       return false;
    }
+   // no such user
+   if ($db_result->EOF)
+      return false;
    // save frequently used variables
    $USER=$db_result->fields;
    $USER['settings']=unserialize((string)$USER['settings'],['allowed_classes'=>false]);
@@ -185,7 +190,10 @@ if ($use_sessions) {
       // get all the info about this user we might need:
       if (!is_int($PHP_AUTH_USER)) {
          $USER=getUserInfo($db,$PHP_AUTH_USER,false);
-         if (!isset($USER)) {
+         // the account may have been removed while this session was open
+         if (!$USER) {
+            $_SESSION=array();
+            loginscreen();
             exit;
          }
       } else {

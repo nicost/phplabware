@@ -8,14 +8,15 @@
 
 require ("./include.php");
 // pdbid can be transfered as a GET or POST variable
-$pdbid=$_GET["pdbid"];
+$pdbid=$_GET["pdbid"] ?? '';
 if (!$pdbid) 
-   $pdbid=$_POST["pdbid"];
+   $pdbid=$_POST["pdbid"] ?? '';
 if (!$pdbid) {
    echo "It does not make much sense to launch webmol without a molecule...";
    exit();
 }
-$pdbid=strtolower($pdbid);
+// a PDB id is a short alphanumeric code (and is printed into the page)
+$pdbid=strtolower(preg_replace('/[^A-Za-z0-9]/','',(string)$pdbid));
 // set wherever you'll run Webmol from:
 $codebase="http://www.cmpharm.ucsf.edu/~walther/webmol/";
 

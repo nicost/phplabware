@@ -24,12 +24,7 @@ $post_vars .= 'create,user_add,';
 
 $type=$_GET['type'] ?? '';
 $title='';
-// prevent cross-site scripting
-// (passwords are only hashed, never shown: encoding them would make the hash differ from the one made at login)
-foreach ($_POST as $key => $value) {
-   if (!is_array($value) && $key!='pwd' && $key!='pwdcheck')
-       $_POST[$key] = htmlspecialchars($value, ENT_QUOTES, ini_get("default_charset") );
-}
+// (input is stored as typed; all output is escaped with h())
 globalize_vars ($post_vars, $_POST);
 
 
@@ -141,6 +136,8 @@ function modify ($db, $type) {
 
    // the password is hashed, so take it before escaping (login hashes the raw password)
    $pwd=(string)($_POST['pwd'] ?? '');
+   // name for the messages below, taken before the SQL escaping
+   $showname=h(($_POST['firstname'] ?? '').' '.($_POST['lastname'] ?? ''));
    // quote all bad characters:
    foreach ($_POST as $key=>$value) {
       if (!is_array($_POST[$key])) {
@@ -221,13 +218,13 @@ function modify ($db, $type) {
       }
       $query .= " WHERE id='$id';";
       if ($db->Execute($query)) {
-         echo "Modified settings of user <i>".stripslashes($firstname) . ' ' . stripslashes($lastname)."</i>.<br>\n";
+         echo "Modified settings of user <i>".$showname."</i>.<br>\n";
 	 $db->Execute ("DELETE FROM usersxgroups WHERE usersid=$id");
 	 if ($user_add_groups)
 	    foreach ($user_add_groups AS $add_groupid)
 	       $db->Execute("INSERT INTO usersxgroups VALUES ($id,$add_groupid)");
       } else
-         echo "Could not modify settings of user: <i>".stripslashes($firstname) . ' ' . stripslashes($lastname) . "</i>.<br>\n";
+         echo "Could not modify settings of user: <i>".$showname."</i>.<br>\n";
    } elseif ($type =='create') {
          $id=$db->GenID('users_id_seq');
          $pwd=md5($pwd);
@@ -237,13 +234,13 @@ function modify ($db, $type) {
          $query .= "VALUES('$id','$login','$pwd','$user_group','$firstname','$lastname', '$permissions', '$permissions2','$email', '$theid', '$theip', '$thedate', '$new_user_settings')"; 
 
          if ($db->Execute($query)) {
-            echo "User <i>$firstname $lastname</i> added.<br>\n";
+            echo "User <i>".$showname."</i> added.<br>\n";
 	    if ($user_add_groups)
 	       foreach ($user_add_groups AS $add_groupid)
 	          $db->Execute("INSERT INTO usersxgroups VALUES ($id,$add_groupid)");
          } 
          else
-            echo "Failed to add user: <i>$firstname $lastname</i>.<br>\n";
+            echo "Failed to add user: <i>".$showname."</i>.<br>\n";
    } elseif ($type=='me'  && $id) {
       $query = "UPDATE users SET firstname='$firstname', 
                      lastname='$lastname',  
@@ -295,7 +292,8 @@ function show_user_form ($type) {
    $fieldname = strtok ($userfields,",");
    while ($fieldname) {
       global ${$fieldname};
-      ${$fieldname} = str_replace('"','&quot;',(string)${$fieldname});
+      // only printed into the form below
+      ${$fieldname} = h(${$fieldname});
       $fieldname=strtok(",");
    }
    // these are bit masks; PHP 8 refuses bitwise operations on empty strings
@@ -656,8 +654,8 @@ else {
  
       // print table output per row
       echo "<tr>\n";
-      echo "<td><b><a href=\"mailto:".$r->fields["email"]."\">".$r->fields["login"]."</a></b></td>\n";
-      echo "<td>".$r->fields["firstname"]."&nbsp;".$r->fields["lastname"]."</td>\n";
+      echo "<td><b><a href=\"mailto:".h($r->fields["email"])."\">".h($r->fields["login"])."</a></b></td>\n";
+      echo "<td>".h($r->fields["firstname"])."&nbsp;".h($r->fields["lastname"])."</td>\n";
       echo "<td>".get_cell ($db,"groups","name","id",$r->fields["groupid"])."</td>\n";
       $ra=$db->Execute("SELECT groupsid FROM usersxgroups WHERE usersid='".$r->fields["id"]."'");
       echo "<td>";
@@ -691,9 +689,7 @@ else {
                                     || ($USER['permissions'] & $SUPER)) ) {
          $modstring="<input type=\"submit\" name=\"mop_".$id."\" value=\"Modify\">";
          $delstring="<input type=\"submit\" name=\"del_".$id."\" value=\"Remove\" ";
-         $delstring.="Onclick=\"if(confirm('Do you really want to delete user: ";
-         $delstring.= $r->fields["firstname"]." ".$r->fields["lastname"]. 
-               ", and all his/her database entries? (NO UNDO POSSIBLE!)')){return true;}return false;\">";
+         $delstring.="Onclick=\"if(confirm(".js_str("Do you really want to delete user: ".$r->fields["firstname"]." ".$r->fields["lastname"].", and all his/her database entries? (NO UNDO POSSIBLE!)").")){return true;}return false;\">";
          echo "<td align=\"center\">$modstring</td>\n";
          echo "<td align=\"center\">$delstring</td>\n";
       }

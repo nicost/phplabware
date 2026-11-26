@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // general_inc.php - functions used by general.php, user-defined tabels
 // general.php - author: Ethan Garner, Nico Stuurman <nicost@sf.net>
@@ -22,15 +24,7 @@
 function user_entry($id,$real_tablename) {
    global $db;
    $ownerid=get_cell($db,$real_tablename,'ownerid','id',$id);
-   $r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".(int)$ownerid);
-   if ($r->fields['email'])  {
-      echo "<tr><th>Submitted by: </th><td><a href='mailto:".$r->fields["email"]."'>";
-      echo $r->fields['firstname']." ".$r->fields['lastname']."</a></td>\n";
-   }
-   else {
-      echo "<tr><th>Submitted by: </th><td>".$r->fields['firstname']." ";
-      echo $r->fields["lastname"] ."</td>\n";
-   }
+   echo "<tr><th>Submitted by: </th><td>".get_person_link($db,$ownerid)."</td>\n";
    echo "<td>&nbsp;</td>";
 }
 
@@ -51,15 +45,7 @@ function date_entry($id,$real_tablename) {
    echo "<th>Date entered: </th><td colspan=3>$date</td></tr>\n";
    if ($lastmodby && $lastmoddate)  {
       echo "<tr>";
-      $r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".(int)$lastmodby);
-      if ($r->fields["email"])  {
-         echo "<tr><th>Last modified by: </th><td><a href='mailto:".$r->fields["email"]."'>";
-         echo $r->fields["firstname"]." ".$r->fields["lastname"]."</a></td>\n";
-      }
-      else { 
-      echo "<tr><th>Last modified by: </th><td>".$r->fields["firstname"]." ";
-         echo $r->fields["lastname"] ."</td>\n";
-      }
+      echo "<tr><th>Last modified by: </th><td>".get_person_link($db,$lastmodby)."</td>\n";
       echo "<td>&nbsp;</td>";
       $lastmoddate=date($dateformat,$lastmoddate);
       echo "<th>Date modified: </th><td colspan=3>$lastmoddate</td></tr>\n";
@@ -266,6 +252,9 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
       }
       foreach($Allfields as $nowfield) {
          if (!is_array($nowfield)) continue; // getvalues() includes the bare record id
+         // values are only printed into the form below
+         if (!is_array($nowfield['values'] ?? null))
+            $nowfield['values']=h($nowfield['values'] ?? '');
          // Javascript code that uses XMLHTTPRequest to send requests to the server asynchronously
          $js="tellServer(\"actionMode.php\",$tableinfo->id,$id,\"{$nowfield['name']}\",\"{$nowfield['datatype']}\",this.value)";
          if ($nowfield['required']=='Y')
@@ -274,7 +263,7 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
             $thestar=false;
 
          if ( ($nowfield['modifiable']!='Y') || !$may_write) {
-            echo "<td><input type='hidden' name='{$nowfield['name']}_$id' value=\"" . str_replace('"','&quot;',$nowfield['values']) ."\">\n";
+            echo "<td><input type='hidden' name='{$nowfield['name']}_$id' value=\"" . $nowfield['values'] ."\">\n";
             echo "{$nowfield['text']}</td>\n";
          } elseif ($nowfield['datatype']=='text') {
             // for comfortable input calculate size and present accordingly
@@ -292,7 +281,7 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
             }
             // since textareas with row==1 do not display nicely:
             if ($rows == 1) {    
-               echo "<td><input type='text' name='{$nowfield['name']}_$id' value=\"".str_replace('"','&quot;',$nowfield['values'])."\" size=$columns onchange='$js'>$thestar</td>\n";    
+               echo "<td><input type='text' name='{$nowfield['name']}_$id' value=\"".$nowfield['values']."\" size=$columns onchange='$js'>$thestar</td>\n";    
              } else {   
                echo "<td>$thestar<textarea name='{$nowfield['name']}_$id' cols=$columns rows=$rows onchange='$js'>{$nowfield['values']}</textarea></td>\n";                   
              }
@@ -391,9 +380,8 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
          if (empty($_SESSION['javascript_enabled'])) {
             $delstring = "<input type=\"submit\" name=\"del_" . $id . "\" value=\"Remove\">\n";
          } else {
-            $jstitle=str_replace("'"," ",(string)$title);
-            $jstitleShort = substr($jstitle, 0, 30);
-            $delstring = "onclick=\"if(confirm('Are you sure that you want to remove record $jstitleShort?'))";
+            $jstitleShort = substr((string)$title, 0, 30);
+            $delstring = "onclick=\"if(confirm(".js_str("Are you sure that you want to remove record $jstitleShort?")."))";
             $delstring .= "{document.g_form.del_$id.value='Remove';document.g_form.submit();return true;}return false;\""; 
             $delstring = "<input type='hidden' name='del_$id'>\n<a href=\"javascript:void(0)\" $delstring> <img src=\"icons/delete.png\" alt=\"delete\" title=\"delete\" border=\"0\"/></A>";
          }
@@ -538,10 +526,10 @@ function display_table_info($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr_c
          if (empty($_SESSION['javascript_enabled'])) {
             $delstring = "<input type=\"submit\" name=\"del_" . $id . "\" value=\"Remove\">\n";
          } else {
-	        $jstitle=str_replace("'"," ",(string)$title);
-            $jstitleShort = substr($jstitle, 0, 30);
+            $jstitleShort = substr((string)$title, 0, 30);
             $delstring = "<input type='hidden' name='del_$id'>\n";
-            $delstring .= "<a href='javascript:deleteEntry(\"$jstitleShort\", document.g_form.del_$id)'>\n";
+            // (an onclick handler, not a javascript: URL, which would also be %-decoded)
+            $delstring .= "<a href='javascript:void(0)' onclick='deleteEntry(".js_str($jstitleShort).", document.g_form.del_$id)'>\n";
             $delstring .= "   <img src=\"icons/delete.png\" alt=\"delete\" title=\"delete\" border=\"0\"/>\n</a>\n";
          }
          echo "$delstring\n";
@@ -579,7 +567,11 @@ function display_record($db,$Allfields,$id,$tableinfo,$backbutton=true,$previous
 {
    global $PHP_SELF, $md,$USER;
 
-   if (!$Allfields[1]['recordid']) {
+   // (the list also contains the bare record id, so look for a real field)
+   $found=false;
+   foreach ($Allfields as $f)
+      if (is_array($f) && !empty($f['recordid'])) { $found=true; break; }
+   if (!$found) {
       echo "<table border=0 align='center'>\n";
       echo "<tr>\n<td align='center'><h3>Record not found</h3>\n</td>\n</tr>";
       echo "<tr>\n<td align='center'>\n<button onclick='self.close();window.opener.focus();' name='Close' value='close'>Close</button></td></tr>\n";
@@ -747,7 +739,7 @@ function show_reports($db,$tableinfo,$recordid=false,$viewid=false) {
             $url="target "."report.php?tablename=".$tableinfo->htmlname."&amp;reportid=".$r->fields["id"]."&amp;recordid=$recordid";
 	    if ($viewid)
 	       $url.="&amp;viewid=$viewid";
-            $menu.="<option value='$url'>".$r->fields['label']."</option>\n";
+            $menu.="<option value='$url'>".h($r->fields['label'])."</option>\n";
             $r->MoveNext();
          }
          $menu.="</select>\n";
@@ -769,7 +761,7 @@ function show_reports($db,$tableinfo,$recordid=false,$viewid=false) {
 	    if ($viewid) {
 	       $url.="&amp;viewid=$viewid";
 	    }
-            $menu.="<option value='$url'>".$r->fields['label']."</option>\n";
+            $menu.="<option value='$url'>".h($r->fields['label'])."</option>\n";
             $r->MoveNext();
          }
          $menu.="</select>\n";
@@ -831,8 +823,11 @@ function display_add($db,$tableinfo,$Allfields,$id,$namein,$system_settings) {
          // To persist between multiple invocation, grab POST vars 
          if ($nowfield['modifiable']=='Y' && isset($_POST[$nowfield['name']]) && $_POST[$nowfield['name']] && isset($_POST['submit'])) {
             $nowfield['values']=$_POST[$nowfield['name']];
-            $nowfield['text']=$_POST[$nowfield['name']];
+            $nowfield['text']=is_array($_POST[$nowfield['name']]) ? '' : h($_POST[$nowfield['name']]);
          }
+         // from here on values are only printed into the form (text is already HTML)
+         if (!is_array($nowfield['values']))
+            $nowfield['values']=h($nowfield['values']);
          if ($nowfield['modifiable']!='Y' && $nowfield['datatype']!='sequence') {
             echo "<input type='hidden' name='$nowfield[name]' value='$nowfield[values]'>\n";
             if (function_exists('plugin_modify_seq')) {
@@ -921,7 +916,7 @@ function display_add($db,$tableinfo,$Allfields,$id,$namein,$system_settings) {
             $r=$db->Execute("SELECT COUNT(id) FROM {$nowfield['ass_table_name']}");
             if ($r->fields[0] > $max_menu_length) {
                $text="<input type='hidden' name='max_{$nowfield['name']}' value='true'>\n";
-               $text.="<input type='text' name='{$nowfield['name']}' value='{$nowfield['nested']['values']}'>";
+               $text.="<input type='text' name='{$nowfield['name']}' value='".h($nowfield['nested']['values'] ?? '')."'>";
             } else {
                $text=GetValuesMenu($db,$nowfield['name'],$nowfield['values'],$nowfield['ass_table_name'],$nowfield['ass_column_name'],false);
             }
@@ -945,8 +940,8 @@ function display_add($db,$tableinfo,$Allfields,$id,$namein,$system_settings) {
           echo '<td colspan=4> <table border=0>';
           for ($i=0;$i<sizeof($files ?? []);$i++)  {
              echo "<tr><td colspan=2>".$files[$i]['link'];
-             echo "&nbsp;&nbsp;(<i>".$files[$i]['name']."</i>, ".$files[$i]['type']." file)</td>\n";
-             echo "<td><input type='submit' name='def_".$files[$i]["id"]."' value='Delete' Onclick=\"if(confirm('Are you sure the file ".$files[$i]["name"]." should be removed?')){return true;}return false;\"></td></tr>\n";
+             echo "&nbsp;&nbsp;(<i>".h($files[$i]['name'])."</i>, ".h($files[$i]['type'])." file)</td>\n";
+             echo "<td><input type='submit' name='def_".$files[$i]["id"]."' value='Delete' Onclick=\"if(confirm(".js_str('Are you sure the file '.$files[$i]["name"].' should be removed?').")){return true;}return false;\"></td></tr>\n";
           }
           echo '<tr><th>Upload '.$nowfield['datatype']."</th>\n";
 	       echo "<td>&nbsp;</td><td><input type='file' name='".$nowfield['name']."[]' value=''></td>\n";
@@ -1045,7 +1040,8 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
          $rb=$db->CacheExecute(2,"SELECT id,label,datatype,display_table,display_record,associated_table,key_table,associated_column,associated_local_key,required,link_first,link_last,modifiable FROM $tableinfo->desname WHERE columnname=".$db->qStr((string)$column));
          ${$column}['name']=$column;
          ${$column}['columnid']=$rb->fields['id'];
-         ${$column}['label']=$rb->fields['label'];
+         // labels are only ever shown in HTML
+         ${$column}['label']=h($rb->fields['label']);
          ${$column}['datatype']=$rb->fields['datatype'];
          ${$column}['display_table']=$rb->fields['display_table'];
          ${$column}['display_record']=$rb->fields['display_record'];
@@ -1106,11 +1102,11 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
             // datatype link
             elseif ($rb->fields['datatype']=='link') {
                if (${$column}['values'])
-                  ${$column}['text']="<a href='".${$column}["values"]."' target='_blank'>link</a>";
+                  ${$column}['text']="<a href='".h(safe_url(${$column}["values"]))."' target='_blank'>link</a>";
             }
             // datatype pulldown
             elseif ($rb->fields['datatype']=='pulldown') {
-               ${$column}['text']=get_cell($db,${$column}['ass_t'],'type','id',${$column}['values']); 
+               ${$column}['text']=h(get_cell($db,${$column}['ass_t'],'type','id',${$column}['values'])); 
             }
             // datatype mpulldown
             elseif ($rb->fields['datatype']=='mpulldown') {
@@ -1126,7 +1122,7 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
                   $typeids=substr($typeids,0,-1);
                   $rasst2=$db->Execute("SELECT type from {${$column}['ass_t']} where id IN ($typeids) ORDER BY sortkey");
                   while ($rasst2 && !$rasst2->EOF) {
-                     ${$column}['text'].=$rasst2->fields[0].'<br>'; 
+                     ${$column}['text'].=h($rasst2->fields[0]).'<br>'; 
                      $rasst2->MoveNext();
                   }
                }
@@ -1139,7 +1135,7 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
                else {
                   if (!empty($_SESSION['javascript_enabled'])) {
                      // with javascript the tooltip stuff will take care of long text fields
-                     ${$column}['text']=${$column}['values'];
+                     ${$column}['text']=h(${$column}['values']);
                   } else {
                      ${$column}['text']="<input type=\"button\" name=\"view_$id\" value=\"View\" onclick='MyWIndow=window.open(\"general.php?tablename={$tableinfo->name}&amp;showid=$id&amp;jsnewwindow=true\",\"view\",\"scrollbars,resizable,width=600,height=400\")'>\n";
                   }
@@ -1165,10 +1161,11 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
             elseif ($rb->fields['datatype']=='user') {
                $rname=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".(int)${$column}["values"]);
                if ($rname && $rname->fields) {
+                  $uname=h($rname->fields['firstname']." ".$rname->fields['lastname']);
                   if ($rname->fields['email'])
-                     ${$column}['text']="<a href='mailto:".$rname->fields['email']."'>".$rname->fields['firstname']." ".$rname->fields['lastname']."</a>\n";
+                     ${$column}['text']="<a href='mailto:".h($rname->fields['email'])."'>$uname</a>\n";
                   else
-                     ${$column}['text']=$rname->fields['firstname']." ".$rname->fields['lastname']."\n";
+                     ${$column}['text']="$uname\n";
                }
             }
             elseif ($rb->fields['datatype']=='date' && ${$column}['values']>0) {
@@ -1176,10 +1173,13 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
                ${$column}['text']=date($dateformat,${$column}['values']);
             }
             else
-               ${$column}['text']=${$column}['values'];
+               ${$column}['text']=h(${$column}['values']);
 
             if ($rb->fields['link_first'] && ${$column}['values']) {
-               ${$column}['text']="<a href='".$rb->fields['link_first'].${$column}['text'].$rb->fields['link_last']."'>".${$column}['text']."</a>\n";
+               // as before, the link is built from the displayed text (for pulldowns the name, not the id)
+               $rawtext=html_entity_decode(${$column}['text'],ENT_QUOTES,'ISO-8859-1');
+               $href=safe_url($rb->fields['link_first'].$rawtext.$rb->fields['link_last']);
+               ${$column}['text']="<a href='".h($href)."'>".${$column}['text']."</a>\n";
             }
  
             if (! isset(${$column}['text']) || strlen(${$column}['text'])<1 )
@@ -1360,7 +1360,7 @@ function add_g_form ($db,$tableinfo,$field_values,$id,$USER,$PHP_SELF,$system_se
       return false; 
    if ($id) {
       $Allfields=getvalues($db,$tableinfo,$tableinfo->fields,'id',$id);
-      $namein=get_cell($db,$tableinfo->desname,"title","id",$id);		
+      $namein=h(get_cell($db,$tableinfo->realname,"title","id",$id));		
       display_add($db,$tableinfo,$Allfields,$id,$namein,$system_settings);
    }    
    else {

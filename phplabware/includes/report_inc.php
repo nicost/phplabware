@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // report_inc.php - support functions dealing with reports
 // report_inc.php - author: Nico Stuurman <nicost@sf.net>
@@ -106,9 +108,9 @@ function make_report ($db,$template,$data,$tableinfo,$target=1,$counter=false) {
          $template=str_replace("&".$column['name'],$sums[$column['name']],$template);
          // give a chance to replace with value only
          if ($column['datatype']=='table') {
-            $template=str_replace("%".$column['name'],$column['nested']['values'],$template);
+            $template=str_replace("%".$column['name'],h($column['nested']['values']),$template);
           } else {
-             $template=str_replace("%".$column['name'],$column['values'],$template);
+             $template=str_replace("%".$column['name'],h($column['values']),$template);
           }
          if ($column['datatype']=='textlong') {
             $textlarge=nl2br(htmlentities($column['values']));

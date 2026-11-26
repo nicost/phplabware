@@ -1,0 +1,5 @@
+# These directories hold code that is included by the pages, never requested directly.
+# (The PHP files in them also refuse direct requests themselves; this also covers adodb/,
+#  which ships test scripts, and the example configuration file.)
+RedirectMatch 403 /(adodb|dd|plugins)/
+RedirectMatch 403 /includes/[^/]*\.(php|exp)$

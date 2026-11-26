@@ -110,16 +110,16 @@ function delete_group ($db, $groupid) {
       $users_query = "SELECT id FROM users WHERE groupid=$groupid";
       $r2 = $db->Execute($users_query);
       if (!$r2->EOF) {
-         echo "Group <b>$groupname</b> can not be removed since it still has users!!<br>";
+         echo "Group <b>".h($groupname)."</b> can not be removed since it still has users!!<br>";
          echo "First delete all users, then remove the group.<br>";
       }
       else { 
          // remove given group entry from database
          $db_remove_query = "DELETE FROM groups WHERE id=$groupid";
          if ($db->Execute($db_remove_query))
-            echo "Group <b>$groupname</b> has been deleted.";
+            echo "Group <b>".h($groupname)."</b> has been deleted.";
          else
-            echo "Failed to remove group <b>$groupname</b>.";
+            echo "Failed to remove group <b>".h($groupname)."</b>.";
       }
    }
 }
@@ -131,6 +131,7 @@ function delete_group ($db, $groupid) {
  * if groupid is given the groupname will be modified, otherwise add a new group
  */
 function group_form ($groupid, $groupname) {
+   $groupid=(int)$groupid;
    global $PHP_SELF;
 ?>
 <form method='post' action='<?php echo $PHP_SELF ?>?'>
@@ -139,7 +140,7 @@ function group_form ($groupid, $groupname) {
       echo "<input type='hidden' name='groupid' value='$groupid'>\n";
    echo "<table align='center'>\n";
    echo "<tr><td>New Group Name:</td>\n";
-   echo "<td><input type='text' name='groupname' value='$groupname'></td></tr>\n";
+   echo "<td><input type='text' name='groupname' value='".h($groupname)."'></td></tr>\n";
    echo "<tr><td colspan=2 align='center'>";
    if ($groupid)
       echo "<input type='submit' name='submit' value='Modify Group'>";
@@ -230,10 +231,10 @@ else {
 
       // print start of row of selected group
       echo "<tr>\n";
-      echo "<td>$groupname</td>\n";
+      echo "<td>".h($groupname)."</td>\n";
 
       // get names of admins belonging to selected group
-      $query2="SELECT firstname,lastname,id,login FROM users WHERE groupid='$groupid' 
+      $query2="SELECT firstname,lastname,id,login FROM users WHERE groupid=".(int)$groupid." 
                AND (permissions >= $ADMIN)";
       $r2=$db->Execute($query2);
       // if number of rows greater than zero then print found results
@@ -243,7 +244,7 @@ else {
             $username = $r2->fields["firstname"]." ".$r2->fields["lastname"];
             if ($username==" ")
                $username=$r2->fields["login"];
-            echo "<b>".$username."</b><br>";
+            echo "<b>".h($username)."</b><br>";
             $r2->MoveNext();
          }
          echo "</td>\n";
@@ -252,7 +253,7 @@ else {
          echo "<td>&nbsp;</td>\n";
 
       // get names of users belonging to selected group
-      $query2="SELECT firstname,lastname,id,login FROM users WHERE groupid='$groupid' 
+      $query2="SELECT firstname,lastname,id,login FROM users WHERE groupid=".(int)$groupid." 
                AND (permissions < $ADMIN)";
       $r2=$db->Execute($query2);
       // if number of rows greater than zero then print found results
@@ -262,7 +263,7 @@ else {
             $username = $r2->fields["firstname"]." ".$r2->fields["lastname"];
             if ($username==" ")
                $username=$r2->fields["login"];
-            echo "<b>".$username."</b><br>";
+            echo "<b>".h($username)."</b><br>";
             $r2->MoveNext();
          }
          echo "</td>\n";
@@ -275,8 +276,7 @@ else {
       $modstring = "<input type=\"submit\" name=\"mod_" . $groupid . "\" value=\"Modify\">";
       echo "<td align='center'>$modstring</td>\n";
       $delstring = "<input type=\"submit\" name=\"del_" . $groupid . "\" value=\"Remove\" ";
-      $delstring .= "Onclick=\"if(confirm('Are you sure the group $groupname ";
-      $delstring .= "should be removed?')){return true;}return false;\">";                                           
+      $delstring .= "Onclick=\"if(confirm(".js_str("Are you sure the group $groupname should be removed?").")){return true;}return false;\">";                                           
       echo "<td align='center'>$delstring</td>\n";
       echo "</tr>\n";
    

@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // 0_0029_inc.php - Adds 'user-defined' table 'files' 
 // 0_0029_inc.php - author: Nico Stuurman

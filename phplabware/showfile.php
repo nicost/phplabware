@@ -64,14 +64,25 @@ else {  // and this is a file
    $filedir=$system_settings['filedir'];
    $filename=$r->fields('filename');
    $filesize=$r->fields('size');
+   $path="$filedir/$id"."_".$filename;
+   // the mime type was supplied by the uploading browser: only accept a well-formed one
+   $mime=strtolower(trim((string)$mime));
+   if (!preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#',$mime))
+      $mime='application/octet-stream';
    // send headers
    header('Accept-Ranges: bytes');
    header('Connection: close');
    header("Content-Type: $mime");
+   // never let the browser guess a different (scriptable) type
+   header('X-Content-Type-Options: nosniff');
+   // html, xml and svg files can contain scripts: show them, but in a sandbox (no scripts, own origin)
+   if (preg_match('#html|xml|svg#',$mime))
+      header('Content-Security-Policy: sandbox');
+   $filesize=is_readable($path) ? filesize($path) : (int)$filesize;
    header("Content-Length: $filesize");
    header("Content-Description: File Transfer");
    //header("Content-Disposition-type: attachment");
    header("Content-Disposition: inline; filename=\"".str_replace(array('"',"\r","\n"),'',$filename)."\"");
-   readfile("$filedir/$id"."_".$filename);   
+   readfile($path);
 }
 ?>

@@ -121,10 +121,10 @@ if($linkdis=="1")
 	while (!($r->EOF) && $r) 
 		{
 		$Lid=$r->fields["id"];
-		$Llabel=$r->fields["label"];
-		$Lurl=$r->fields["linkurl"];
+		$Llabel=h($r->fields["label"]);   // display only
+		$Lurl=h($r->fields["linkurl"]);   // display only
 		$LDisplay=$r->fields["display"];
-		$Lsortkey=$r->fields["sortkey"];
+		$Lsortkey=h($r->fields["sortkey"]);
 		$Ltarget=$r->fields["target"];
 
 	// print start of row of selected group
@@ -147,7 +147,7 @@ if($linkdis=="1")
       echo "<td><input type='text' name='link_sortkey[]' value='$Lsortkey'></td>\n";
 	  $modstring = "<input type='submit' name='modlink"."_$rownr' value='Modify'>";
       $delstring = "<input type='submit' name='dellink"."_$rownr' value='Remove' ";
-      $delstring .= "Onclick=\"if(confirm('Are you sure that the link $Llabel should be removed?')){return true;}return false;\">";  
+      $delstring .= "Onclick=\"if(confirm(".js_str('Are you sure that the link '.$r->fields["label"].' should be removed?').")){return true;}return false;\">";  
 
       echo "<td align='center'>$modstring $delstring</td>\n";		
 	  $r->MoveNext();

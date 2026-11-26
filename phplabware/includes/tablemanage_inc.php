@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // tablemanage_inc.php - support functions dealing with defining tables
 // tablemanage_inc.php - author: Ethan Garner, Nico Stuurman <nicost@sf.net>
@@ -128,7 +130,7 @@ function del_table($db,$tablename,$id,$USER) {
    $r=$db->Execute("DELETE FROM tableviews WHERE tableid=$id");
    $r=$db->Execute("Delete from tableoftables WHERE id=$id");
    if ($r) 
-      $string="Table $tablename has been deleted";
+      $string="Table ".h($tablename)." has been deleted";
    return $string;
 }
 
@@ -154,7 +156,7 @@ function add_table ($db,$tablename,$tablelabel,$sortkey,$plugincode) {
    if ($tablename=="")
       $string="Please enter a title for the table!";
    if ($isbad)
-      $string="A table with the name $tablename already exists!";
+      $string="A table with the name ".h($tablename)." already exists!";
    if (preg_match("/\W/",$tablename)) {
       $string="Please use only letters (no numbers, spaces and the like) in the tablename.";
       $isbad=true;
@@ -181,7 +183,7 @@ function add_table ($db,$tablename,$tablelabel,$sortkey,$plugincode) {
 		lastmoddate int, 
 		date int)");
       if ($r) {
-         $string= "Succesfully Added Table $tablename";
+         $string= "Succesfully Added Table ".h($tablename);
          $db->Execute("CREATE INDEX $real_tablename"."_id_index ON $real_tablename (id)");
          $db->Execute("CREATE INDEX $real_tablename"."_title_index ON $real_tablename (title)");
          if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
@@ -359,7 +361,7 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
    elseif ($label=='')
       $string='Please enter a Label';
    elseif (strpos($SQL_reserved,",$colname,")) 
-      $string="Column name <i>$colname</i> is a reserved SQL word.  Please pick another column name";
+      $string="Column name <i>".h($colname)."</i> is a reserved SQL word.  Please pick another column name";
    else {
       if ($datatype=='pulldown' || $datatype=='mpulldown') {
          // create an associated table, not overwriting old ones, using a max number
@@ -395,7 +397,7 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
 
          $rsss=$db->Execute("ALTER table $real_tablename add column $colname int");
 	 if ($r && $rs && $rsss && (!($colname==""))) 
-            $string="Added column <i>$colname</i> into table <i>$tablelabel</i>";
+            $string="Added column <i>".h($colname)."</i> into table <i>".h($tablelabel)."</i>";
 	 else 
 	    $string="Problems creating this column.";
       }
@@ -411,7 +413,7 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
          // we do not need this column, but not having it  might break something
 	 $rsss=$db->Execute("ALTER table $real_tablename add column $colname text");
 	 if (($r)&&($rs)&&(!($colname==""))) 
-            $string="Added column <i>$colname</i> into table <i>$tablelabel</i>";
+            $string="Added column <i>".h($colname)."</i> into table <i>".h($tablelabel)."</i>";
 	 else 
 	    $string='Problems creating this column.';
       }
@@ -426,7 +428,7 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
          if ($rsss)
             $r=$db->Execute("INSERT INTO $desc ($fieldstring) Values($fieldid,'$colname','$label','$sort','$Tdis','$Rdis','$req','$modifiable','$sqltype','$datatype','','',NULL)");
  	 if (($r)&&$rsss&&(!($colname==""))) {
-            $string="Added column <i>$colname</i> into table: <i>$tablelabel</i>";
+            $string="Added column <i>".h($colname)."</i> into table: <i>".h($tablelabel)."</i>";
             return $fieldid;
          }
          else { 
@@ -723,7 +725,7 @@ function rm_columnecg($db,$tablename,$id,$colname,$datatype) {
 
    // (older) Postgres does know how to drop a column, so only check the second query
    if ($rrr) 
-      $string="Deleted Column <i>$colname</i> from Table <i>$tablelabel</i>.";
+      $string="Deleted Column <i>".h($colname)."</i> from Table <i>".h($tablelabel)."</i>.";
 }
 
 

@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
   
 // db_inc.php -  functions interfacing with the database
 // db_inc.php - author: Nico Stuurman <nicost@soureforge.net>
@@ -45,7 +47,7 @@ class tableinfo {
       $this->realname=$f['real_tablename'] ?? null;
       $this->name=$f['tablename'] ?? null;
       $this->htmlname=str_replace(' ','%20',htmlentities((string)($f['tablename'] ?? '')));
-      $this->label=$f['label'] ?? null;
+      $this->label=h($f['label'] ?? '');   // display only
       $this->desname=$f['table_desc_name'] ?? null;
       $this->fields=$this->desname ? comma_array_SQL($db,$this->desname,'columnname') : null;
    }
@@ -699,22 +701,22 @@ function get_files ($db,$table,$id,$columnid,$format=1,$thumbtype='small') {
             $text="<img src=showfile.php?id=$filesid&amp;type=$thumbtype alt='Image'>";
          } 
 	 elseif ($format==1) {
-            if (strlen($filestitle) > 0)
-               $text=$filestitle;
+            if (strlen((string)$filestitle) > 0)
+               $text=h($filestitle);
             else
-                $text=$filesname;
+                $text=h($filesname);
          }
 	 elseif ($format==2)
 	    $text="file_$i";
 	 else
-	    $text=$filesname;
-         $icon="icons/$filestype.jpg";
+	    $text=h($filesname);
+         $icon="icons/".preg_replace('/[^A-Za-z0-9_.+-]/','',(string)$filestype).".jpg";
          if (@is_readable($icon)) {
-            $text="<img src='$icon' alt='$filestype File'>";
+            $text="<img src='".h($icon)."' alt='".h($filestype)." File'>";
             // display the filename in tooltip only when there is an icon and javascript is enabled
             if (!empty($_SESSION['javascript_enabled'])) {
                $tip_width=strlen($filesname);
-               $files[$i]['link']="<a href='showfile.php?id=$filesid' onmouseover=\"this.T_WIDTH=$tip_width;return escape('$filesname')\">$text</a>\n";
+               $files[$i]['link']="<a href='showfile.php?id=$filesid' onmouseover=\"this.T_WIDTH=$tip_width;return escape(".js_str(h($filesname)).")\">$text</a>\n";
             } else {
                $files[$i]['link']="<a href='showfile.php?id=$filesid'>$text</a>\n";
             }
@@ -801,10 +803,11 @@ function user_array ($db) {
    $r=$db->Execute("SELECT id,firstname,lastname FROM users ORDER BY lastname");
    while ($r && !$r->EOF){
       $ua[$i]["id"]=$r->fields['id'];
+      // only used for display
       if ($r->fields['firstname'])
-         $ua[$i]['name']=$r->fields['firstname']." ".$r->fields['lastname'];
+         $ua[$i]['name']=h($r->fields['firstname']." ".$r->fields['lastname']);
       else
-         $ua[$i]['name']=$r->fields['lastname'];
+         $ua[$i]['name']=h($r->fields['lastname']);
       $i++;
       $r->MoveNext();
    }

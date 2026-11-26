@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // 0_0024_inc.php - defines pdb reprint related tables
 // 0_0024_inc.php - author: Nico Stuurman <nicost@sourceforge.net>

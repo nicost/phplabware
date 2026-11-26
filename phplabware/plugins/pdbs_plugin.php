@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // pdbs_plugin.php - skeleton file for plugin codes
 // pdbs_plugin.php - author: Nico Stuurman
@@ -96,6 +98,7 @@ function plugin_getvalues($db,&$allfields,$id,$tableid)
    $table_desc=get_cell($db,"tableoftables","table_desc_name","id",$tableid);
    $webmollink=get_cell($db,$table_desc,"link_first","columnname","webmol");
 
+   $index=$pdindex=null;
    foreach ($allfields as $key => $value) {
       if (!is_array($value)) continue; // getvalues() includes the bare record id
       if ($value['name']=="webmol")
@@ -103,11 +106,11 @@ function plugin_getvalues($db,&$allfields,$id,$tableid)
       if ($value['name']=="pdbid")
          $pdindex=$key;
    }
-   if ($index) {
+   if ($index!==null && $pdindex!==null) {
       $pdbid=$allfields[$pdindex]["values"];
       if ($pdbid) {
-         $link=$webmollink . $pdbid;
-         $allfields[$index]["text"]="<a href=$link>$pdbid</a>";
+         $link=safe_url($webmollink . $pdbid);
+         $allfields[$index]["text"]="<a href='".h($link)."'>".h($pdbid)."</a>";
       }
    }
 }

@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // 0_0026_inc.php - redraws the tableoftables to new display format
 // 0_0026_inc.php - author: Ethan Garner

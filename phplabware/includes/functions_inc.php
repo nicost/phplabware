@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // functions_inc.php - Functions for all scripts
 // functions_inc.php - author: Nico Stuurman <nicost@sourceforge.net>
@@ -21,6 +23,38 @@
  */
 function db_escape($db, $s) {
    return substr($db->qStr((string)$s), 1, -1);
+}
+
+/**
+ * Escapes text for output in HTML (element content and quoted attributes).
+ * ISO-8859-1 is the charset the pages declare; it also never rejects bytes (UTF-8 mode would
+ * return an empty string for invalid sequences), while the special characters are plain ASCII.
+ */
+function h($s) {
+   return htmlspecialchars((string)$s, ENT_QUOTES|ENT_SUBSTITUTE, 'ISO-8859-1');
+}
+
+/**
+ * A javascript string literal (including its quotes) that is also safe inside an HTML attribute.
+ * Use for values in onclick=... handlers: h() alone is not enough there, because the browser
+ * decodes &#039; back into a quote before running the script.
+ */
+function js_str($s) {
+   $s=(string)$s;
+   // json_encode needs UTF-8; treat other bytes as ISO-8859-1 (the pages' charset)
+   if (!mb_check_encoding($s,'UTF-8'))
+      $s=mb_convert_encoding($s,'UTF-8','ISO-8859-1');
+   return h(json_encode($s, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP|JSON_UNESCAPED_UNICODE));
+}
+
+/**
+ * URLs from the database or a user: only allow ordinary schemes (no javascript: and the like)
+ */
+function safe_url($url) {
+   $url=trim((string)$url);
+   if (preg_match('/^([a-z][a-z0-9+.-]*):/i',$url,$m) && !in_array(strtolower($m[1]),array('http','https','ftp','mailto'),true))
+      return '#';
+   return $url;
 }
 
 /**
@@ -340,12 +374,12 @@ function get_person_link ($db,$id) {
    if (!$r || $r->EOF)
       return '';
    if ($r->fields["email"]) {
-      $submitter="<a href='mailto:".$r->fields["email"]."'>";
-      $submitter.= $r->fields["firstname"]." ".$r->fields["lastname"]."</a> ";
+      $submitter="<a href='mailto:".h($r->fields["email"])."'>";
+      $submitter.= h($r->fields["firstname"]." ".$r->fields["lastname"])."</a> ";
    }
    else {
-      $submitter=$r->fields["firstname"]." ";
-      $submitter.=$r->fields["lastname"] ." ";
+      $submitter=h($r->fields["firstname"])." ";
+      $submitter.=h($r->fields["lastname"]) ." ";
    }
    return $submitter;
 }
@@ -372,12 +406,12 @@ function navbar($permissions) {
                $linkmenu="<select name='themenu' onchange='linkmenu(this)'>\n";
                $linkmenu.="<option value=''>--Links--</option>\n";
                while (!$linkr->EOF) {
-                  $Tlinkname=$linkr->fields[0];
-                  $urlname=$linkr->fields[1];
+                  $Tlinkname=h($linkr->fields[0]);
+                  $urlname=safe_url($linkr->fields[1]);
                   // we use 'target ' as a code for js linkmenu to open a new win
                   if ($linkr->fields[2]=='N')
                      $urlname='target '.$urlname;
-                  $linkmenu.="<option value='$urlname'>$Tlinkname</option>\n";    
+                  $linkmenu.="<option value='".h($urlname)."'>$Tlinkname</option>\n";    
                   $linkr->MoveNext(); 
                }
                $linkmenu.="</select>\n";
@@ -406,7 +440,7 @@ function navbar($permissions) {
             if (in_array($records->fields['id'],$showtables)) {
                $tabname=$records->fields[0];
                $scriptname=$records->fields[1];
-               $label=$records->fields['label'];
+               $label=h($records->fields['label']);
                $linkname='';
                if ($scriptname=='')
                   $linkname="general.php?tablename=$tabname";
@@ -500,7 +534,7 @@ function navbar($permissions) {
                      echo "</tr>\n<tr bgcolor='eeeeff' align='center'>\n";
                   $tabname=$records->fields[0];
                   $scriptname=$records->fields[1];
-                  $label=$records->fields['label'];
+                  $label=h($records->fields['label']);
                   $linkname="";
                   if ($scriptname=='')
                      $linkname="general.php?tablename=$tabname";
@@ -619,13 +653,13 @@ if ($mode<>'menu') {
             while (!$linkr->EOF) {
                if ($count && (($count%$links_per_row)==0) )
                  $linkbar.="</tr><tr bgcolor='333388' align='center'>";
-               $Tlinkname=$linkr->fields[0];
-               $urlname=$linkr->fields[1];
+               $Tlinkname=h($linkr->fields[0]);
+               $urlname=safe_url($linkr->fields[1]);
                if ($linkr->fields[2]=='S')
                   $targetstr="target='_TOP'";
                else 
                   $targetstr="target='_BLANK'";
-               $linkbar.="<td style='width: 20%' align='center'><a href=\"$urlname\" $targetstr><font color='#ffffff'>$Tlinkname</font></a></td>\n";
+               $linkbar.="<td style='width: 20%' align='center'><a href=\"".h($urlname)."\" $targetstr><font color='#ffffff'>$Tlinkname</font></a></td>\n";
                $count++;
                $linkr->MoveNext(); 
             }
@@ -637,13 +671,13 @@ if ($mode<>'menu') {
 if (!isset($USER['settings']['style'])) {
    $USER['settings']['style']='phplabware.css';
 }
-$stylesheet='stylesheets/'.$USER['settings']['style'];
+$stylesheet='stylesheets/'.basename((string)$USER['settings']['style']);
 if (!@is_readable($stylesheet)) {
    $stylesheet='stylesheets/phplabware.css';
 }
 ?> 
 <TITLE><?php echo "$title" ?></TITLE>
-<LINK rel="STYLESHEET" type="text/css" href="<?php echo $stylesheet?>">
+<LINK rel="STYLESHEET" type="text/css" href="<?php echo h($stylesheet)?>">
 </HEAD>
 <BODY BGCOLOR="#ffffff">
 <table width="100%" rules="none" border="0" cellspacing="0" cellpadding="0">

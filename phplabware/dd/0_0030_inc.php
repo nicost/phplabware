@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 
 // 0_0030_inc.php - Adds table trust to refine access rights
 // 0_0030_inc.php - author: Nico Stuurman

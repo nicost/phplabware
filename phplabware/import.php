@@ -47,7 +47,7 @@ if (isset($tableid)) {
    }
    $query.=')';
    $r=$db->Execute($query);
-   if (!$r->fields[0]) {
+   if (!$r || $r->EOF || !$r->fields[0]) {
       navbar($USER['permissions']);
       echo "Illegal request detected. Bailing out";
       printfooter($db,$USER);
@@ -64,7 +64,8 @@ if (isset($tableid)) {
 if ($ownerid) {
    $USERAS=getUserInfo($db,false,$ownerid);
 }
-if (!isset($USERAS)) {
+// (an unknown owner falls back to the user doing the import)
+if (empty($USERAS)) {
    $USERAS=$USER;
 }
 
@@ -623,15 +624,15 @@ if (($_POST['dataupload'] ?? '')=='Continue' && may_write($db,$tableid,false,$US
          echo "<form method='post' id='procesdata' enctype='multipart/form-data' ";
          $dbstring=$PHP_SELF;
          echo "action='$dbstring'>\n"; 
-         echo "<input type='hidden' name='tmpfile' value='$filename'>\n";
+         echo "<input type='hidden' name='tmpfile' value='".h($filename)."'>\n";
  	 if ($localfile)
             echo "<input type='hidden' name='localfile' value='true'>\n";
-         echo "<input type='hidden' name='tableid' value='$tableid'>\n";
-         echo "<input type='hidden' name='nrfields' value='$nrfields'>\n";
-         echo "<input type='hidden' name='delimiter_type' value='$delimiter_type'>\n";
-         echo "<input type='hidden' name='delimiter' value='$delimiter'>\n";
-         echo "<input type='hidden' name='quote_type' value='$quote_type'>\n";
-         echo "<input type='hidden' name='ownerid' value='$ownerid'>\n";
+         echo "<input type='hidden' name='tableid' value='".h($tableid)."'>\n";
+         echo "<input type='hidden' name='nrfields' value='".h($nrfields)."'>\n";
+         echo "<input type='hidden' name='delimiter_type' value='".h($delimiter_type)."'>\n";
+         echo "<input type='hidden' name='delimiter' value='".h($delimiter)."'>\n";
+         echo "<input type='hidden' name='quote_type' value='".h($quote_type)."'>\n";
+         echo "<input type='hidden' name='ownerid' value='".h($ownerid)."'>\n";
          echo "<table align='center'>\n<tr>\n";
          echo "<th>First line:</th>\n";
          echo "<th>Second line:</th>\n";
@@ -641,8 +642,8 @@ if (($_POST['dataupload'] ?? '')=='Continue' && may_write($db,$tableid,false,$US
          $desc=get_cell($db,'tableoftables','table_desc_name','id',$tableid);
          $r=$db->Execute("SELECT label,id FROM $desc WHERE (display_record='Y' OR display_table='Y') ORDER BY sortkey");
          for($i=0;$i<$nrfields;$i++) {
-            echo "   <td>$fields[$i]</td>\n";
-            echo "   <td>$fields2[$i]</td>\n";
+            echo "   <td>".h($fields[$i] ?? '')."</td>\n";
+            echo "   <td>".h($fields2[$i] ?? '')."</td>\n";
             $menu=$r->GetMenu("fields_$i",$fields[$i]);
             echo "   <td>$menu</td>\n";
             $r->Move(0);
@@ -711,7 +712,7 @@ echo "<td align='center'> <table><tr>
    <td><input type='radio' name='delimiter_type' value='space'> space</td></tr>
    <tr><td><input type='radio' name='delimiter_type' value='semi-colon'> ;</td>
    <td colspan=2><input type='radio' name='delimiter_type' value='other'> other:
-   <input type='text' name='delimiter' value='$delimiter' size='2'></td></tr>
+   <input type='text' name='delimiter' value='".h($delimiter)."' size='2'></td></tr>
    </table></td>\n";
 echo "<td align='center'> <table><tr>
    <td><input type='radio' name='quote_type' value='doublequote'> \"&nbsp;</td>

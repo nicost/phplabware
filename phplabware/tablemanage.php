@@ -24,6 +24,11 @@ include ('./includes/defines_inc.php');
 $string='';
 $editfield=$_GET['editfield'] ?? '';
 $editreport=$_GET['editreport'] ?? '';
+// table names (also printed into the page)
+if (!is_valid_identifier($editfield))
+   $editfield='';
+if (!is_valid_identifier($editreport))
+   $editreport='';
 $post_vars="newtable_name,newtable_label,newtable_sortkey,newtable_plugincode,addtable,table_id,table_name,table_display,addcol_name,addcol_label,addcol_sort,addcol_dtable,addcol_drecord,addcol_required,addcol_modifiable,addcol_datatype";
 globalize_vars($post_vars, $_POST);
 
@@ -77,7 +82,7 @@ foreach ($_POST as $key => $val) {
       break;
    }
    elseif ($key=='table_column_select') {
-      add_associated_table($db,$table_name,$addcol_name,$_POST['table_select'],$_POST['table_column_select']);
+      add_associated_table($db,$table_name,$addcol_name,($_POST['table_select'] ?? null),($_POST['table_column_select'] ?? null));
       break;
    }
    elseif ($key=="ass_to") {
@@ -85,7 +90,7 @@ foreach ($_POST as $key => $val) {
       break;
    }
    elseif ($key=="link_part_a") {
-      add_active_link($db,$table_name,$addcol_name,$_POST["link_part_a"],$_POST["link_part_b"]);
+      add_active_link($db,$table_name,$addcol_name,($_POST["link_part_a"] ?? null),($_POST["link_part_b"] ?? null));
       break;
    }
    elseif ($key == "addcolumn") {  
@@ -164,7 +169,7 @@ if ($editfield)	{
    $r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename=".$db->qStr((string)$editfield));
    $id=$r->fields['id'];
    $currdesc=$r->fields['table_desc_name'];
-   $tablelabel=$r->fields['label'];
+   $tablelabel=h($r->fields['label']);   // display only
    echo "<h3 align='center'>$string</h3>";
    echo "<h3 align='center'>Edit columns of table <i>$tablelabel</i></h3><br>";
 
@@ -216,25 +221,25 @@ if ($editfield)	{
    $rownr=0;
    // print all entries
    while (!($r->EOF) && $r) {
-      $label = $r->fields['label'];
-      $columnname = $r->fields['columnname'];
+      $label = h($r->fields['label']);   // display only
+      $columnname = h($r->fields['columnname']);   // display only
       $id = $r->fields['id'];
       $display_table = $r->fields['display_table'];
       $display_record = $r->fields['display_record'];
       $display_required= $r->fields['required'];
-      $datatype = $r->fields['datatype'];
+      $datatype = h($r->fields['datatype']);   // display only
       $thumbsize=$r->fields['thumb_x_size'];
       $modifiable = $r->fields['modifiable'];
-      $link_first = $r->fields['link_first'];
-      $link_last = $r->fields['link_last'];
-      $sort = $r->fields['sortkey'];
+      $link_first = h($r->fields['link_first']);   // display only
+      $link_last = h($r->fields['link_last']);   // display only
+      $sort = h($r->fields['sortkey']);   // display only
       $ass_table=false;
       $ass_column=false;
       // only links to other tables store a table id here (pulldowns and files store a table name)
       if (is_numeric($r->fields['associated_table'])) {
-         $ass_table=get_cell($db,'tableoftables','tablename','id',$r->fields['associated_table']);
+         $ass_table=h(get_cell($db,'tableoftables','tablename','id',$r->fields['associated_table']));   // display only
          $ass_desc_table=get_cell($db,"tableoftables","table_desc_name","id",$r->fields["associated_table"]);
-         $ass_column=get_cell($db,$ass_desc_table,"label","id",$r->fields["associated_column"]);
+         $ass_column=h(get_cell($db,$ass_desc_table,"label","id",$r->fields["associated_column"]));   // display only
       }
       $show=1;
       foreach($noshow as $donotshow) {
@@ -349,7 +354,7 @@ elseif ($editreport)	{
 
    $r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename=".$db->qStr((string)$editreport));
    $tableid=$r->fields["id"];
-   $tablelabel=$r->fields["label"];
+   $tablelabel=h($r->fields["label"]);   // display only
    echo "<h3 align='center'>$string</h3>";
    echo "<h3 align='center'>Edit report templates for table <i>$tablelabel</i></h3><br>";
 
@@ -449,11 +454,11 @@ $rownr=0;
 while (!($r->EOF) && $r) {
    // get results of each row
    $id = $r->fields["id"];
-   $name = $r->fields["tablename"];
-   $label = $r->fields["label"];
+   $name = h($r->fields["tablename"]);   // display only
+   $label = h($r->fields["label"]);   // display only
    $Display = $r->fields["display"];
-   $sortkey = $r->fields["sortkey"];
-   $plugincode=$r->fields["plugin_code"];
+   $sortkey = h($r->fields["sortkey"]);   // display only
+   $plugincode=h($r->fields["plugin_code"]);   // display only
    // internal tables (like the linkbar) have no columns to edit
    $Custom=(string)$r->fields["custom"];
    

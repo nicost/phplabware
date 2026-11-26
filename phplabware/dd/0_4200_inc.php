@@ -1,4 +1,6 @@
 <?php
+// not a page: refuse direct requests
+if (PHP_SAPI !== 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 // one-off maintenance script: it changes data without any authentication, so never run it over the web
 if (PHP_SAPI!=='cli')
    exit("Run this script from the command line.\n");

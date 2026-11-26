@@ -143,11 +143,11 @@ if ($jsnewwindow && $showid && $tableinfo->name) {
       // find the next and previous ids, so that we can show prev/next buttons
       $listb=may_read_SQL($db,$tableinfo,$USER,'tempb');
       $r=$db->Execute($_SESSION[$tableinfo->queryname]);
-      while ($r && $r->fields['id']!=$showid && !$r->eof) {
+      while ($r && !$r->EOF && $r->fields['id']!=$showid) {
          $previousid=$r->fields['id'];
          $r->MoveNext();
       }
-      if ($r->fields['id']==$showid && !$r->eof) {
+      if ($r && !$r->EOF && $r->fields['id']==$showid) {
          $r->MoveNext();
          $nextid=$r->fields['id'];
       }

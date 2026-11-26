@@ -31,6 +31,11 @@ if (!$editreport)
    $editreport=$tablename;
 if (!$tablename)
    $tablename=$editreport;
+// both are table names (and are printed into the page)
+if (!is_valid_identifier($tablename))
+   $tablename='';
+if (!is_valid_identifier($editreport))
+   $editreport=$tablename;
 
 // this needs to be done before headers are sent in printheader
 foreach ($_POST as $key => $val) {
@@ -91,7 +96,7 @@ echo $tplmessage;
 
 $r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename=".$db->qStr((string)$tablename));
 $tableid=$r->fields['id'];
-$tablelabel=$r->fields['label'];
+$tablelabel=h($r ? $r->fields['label'] : '');
 $tabledesc=$r->fields[1];
 echo "<h3 align='center'>$string</h3>";
 echo "<h3 align='center'>Edit report templates for table <i>$tablelabel</i></h3><br>";
@@ -130,8 +135,8 @@ while ($rp && !$rp->EOF) {
    else 
       echo "<tr class='row_even' align='center'>\n";         
 
-   echo "<td><input type='text' name='report_label[$rownr]' value='".$rp->fields["label"]."' size=10></td>\n";
-   echo "<td><input type='text' name='report_sortkey[$rownr]' value='".$rp->fields["sortkey"]."'size=5></td>\n";
+   echo "<td><input type='text' name='report_label[$rownr]' value='".h($rp->fields["label"])."' size=10></td>\n";
+   echo "<td><input type='text' name='report_sortkey[$rownr]' value='".h($rp->fields["sortkey"])."' size=5></td>\n";
    echo "<td><input type='file' name='report_template[$rownr]'</td>\n";
    if (is_readable($system_settings["templatedir"]."/$id.tpl"))
       echo "<td>Yes</td>\n";
@@ -141,7 +146,7 @@ while ($rp && !$rp->EOF) {
    $exportstring = "<input type='submit' name='expreport"."_$rownr' value='Export'>\n";
    $teststring = "<input type='submit' name='testreport"."_$rownr' value='Test'>\n";
    $delstring = "<input type='submit' name='delreport"."_$rownr' value='Remove' ";
-   $delstring .= "Onclick=\"if(confirm('Are you absolutely sure that the report ".$rp->fields["label"] ." should be removed? (No undo possible!)')){return true;}return false;\">";  
+   $delstring .= "Onclick=\"if(confirm(".js_str('Are you absolutely sure that the report '.$rp->fields["label"].' should be removed? (No undo possible!)').")){return true;}return false;\">";  
    echo "<td>$modstring &nbsp;\n$delstring &nbsp;\n$exportstring &nbsp;\n$teststring</td>\n";
    echo "</tr>\n";
    $rp->MoveNext();
@@ -163,10 +168,10 @@ echo "</td>\n";
 $first=true;
 while ($r && !$r->EOF) {
    if ($first) {
-      echo "<td>{$r->fields[0]}</td><td>{$r->fields[1]}</td></tr>\n";
+      echo "<td>".h($r->fields[0])."</td><td>".h($r->fields[1])."</td></tr>\n";
       $first=false;
    } else {
-      echo "<tr><td>{$r->fields[0]}</td><td>{$r->fields[1]}</td></tr>\n";
+      echo "<tr><td>".h($r->fields[0])."</td><td>".h($r->fields[1])."</td></tr>\n";
    }
 
    $r->MoveNext();
