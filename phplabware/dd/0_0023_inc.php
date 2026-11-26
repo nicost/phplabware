@@ -42,7 +42,8 @@ $db->Execute("CREATE INDEX pdfs_date_index ON pdfs (date)");
 $db->Execute("CREATE INDEX pdfs_type1_index ON pdfs (type1)");
 $db->Execute("CREATE INDEX pdfs_magic_index ON pdfs (magic)");
 $db->Execute("CREATE INDEX pdfs_title_index ON pdfs (title)");
-$db->Execute("CREATE INDEX pdfs_title_index ON pdfs (title(10))");
+if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+   $db->Execute("CREATE INDEX pdfs_title_index ON pdfs (title(10))");
 // holds journal names
 $query="CREATE TABLE pd_type1 
 	(id int PRIMARY KEY,

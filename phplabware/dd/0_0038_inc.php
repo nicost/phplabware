@@ -1,4 +1,5 @@
 <?php
+$failed=false;
 
 
 
@@ -6,7 +7,7 @@
 $newtableid=$db->GenID("tableoftables_gen_id_seq");
 $newtablename='protocols';
 $newtablelabel="protocols";
-unset($hownew);
+$hownew=0;
 while (get_cell($db,"tableoftables","id","tablename",$newtablename)) {
    $newtablename.="n";
    $hownew++;
@@ -107,7 +108,7 @@ if ($r) {
 
 
    // copy data from 'old' protocol table to the new one
-   unset($counter);
+   $counter=0;
    $tablesfk=get_cell($db,"tableoftables","id","real_tablename","protocols");
    $rcb=$db->Execute("SELECT * FROM protocols");
    while (!$rcb->EOF && $rcb) {
@@ -157,7 +158,7 @@ if ($r) {
    else {
       // delete the old tables
       $rnt=$db->Execute("SELECT * FROM $newtable_realname");
-      if ($rnt->Numrows==$rcb->Numrows) {
+      if ($rnt->RecordCount()==$rcb->RecordCount()) {
          $db->Execute("DROP TABLE protocols");
          $db->Execute("DROP TABLE protocols_id_seq");
          $db->Execute("DROP SEQUENCE protocols_id_seq");

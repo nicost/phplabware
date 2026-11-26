@@ -83,9 +83,10 @@ function plugin_check_data($db,&$fieldvalues,$table_desc,$modify=false)
    $table=get_cell($db,"tableoftables","real_tablename","table_desc_name",$table_desc);
 
    // store the contents of the history field
-   $ra=$db->Execute("SELECT history FROM $table WHERE id={$fieldvalues['id']}");
-   if (isset($ra)) {
-      $fieldvalues['history']=addslashes($ra->fields[0]);
+   $ra=$db->Execute("SELECT history FROM $table WHERE id=".(int)$fieldvalues['id']."");
+   if ($ra) {
+      // modify() escapes all values itself
+      $fieldvalues['history']=(string)$ra->fields[0];
    }
    else {
       // This table does not have the field 'history', report and continue
@@ -102,7 +103,7 @@ function plugin_check_data($db,&$fieldvalues,$table_desc,$modify=false)
          $fieldvalues[$columnname]=get_access($fieldvalues,$columnname);
       // we need to deal with datatypes table, mulldown and pulldown seperately
       if ($ra->fields[1]=='mpulldown') {
-         $rp=$db->Execute ("SELECT typeid FROM {$ra->fields[2]} WHERE recordid={$fieldvalues['id']}");
+         $rp=$db->Execute ("SELECT typeid FROM {$ra->fields[2]} WHERE recordid=".(int)$fieldvalues['id']."");
          unset($typeids);
          unset ($oldValueArray);
          unset ($newValueArray);
@@ -123,7 +124,7 @@ function plugin_check_data($db,&$fieldvalues,$table_desc,$modify=false)
          }
       }
       elseif ($ra->fields[1]=='pulldown') {
-         $rc=$db->Execute("SELECT {$ra->fields[0]} FROM $table WHERE id={$fieldvalues['id']}");
+         $rc=$db->Execute("SELECT {$ra->fields[0]} FROM $table WHERE id=".(int)$fieldvalues['id']."");
          if ( ((int)$rc->fields[0]) != ((int)$fieldvalues[$columnname])) {
             $oldValue=getcell($db,$ra->fields[3],'typeshort','id',$rc->fields[0]);
             $newValue=getcell($db,$ra->fields[3],'typeshort','id',$fieldvalues[$columnname]);
@@ -131,20 +132,18 @@ function plugin_check_data($db,&$fieldvalues,$table_desc,$modify=false)
       }
 
       else {
-         $r=$db->Execute("Select $columnname FROM $table WHERE id={$fieldvalues['id']}");
+         $r=$db->Execute("Select $columnname FROM $table WHERE id=".(int)$fieldvalues['id']."");
          $oldValue=$r->fields[0];
          $newValue=$fieldvalues[$columnname];
          // echo "$columnname, $val,$oldvalue.<br>";
       }
 
       if (((string)$newValue) != ((string)$oldValue) ) {
-         // we need to escape these before sticking them into the notes field!
-         $oldValue=addslashes($oldValue);
-         $newValue=addslashes($newValue);
-         $text="\n\n$now: {$USER['firstname']} {$USER['lastname']} ({$USER['login']},{$USER['id']}) changed column \'$columnname\' from \'$oldValue\' to \'$newValue\'.";
+         // no escaping here: modify() escapes all values itself
+         $text="\n\n$now: {$USER['firstname']} {$USER['lastname']} ({$USER['login']},{$USER['id']}) changed column '$columnname' from '$oldValue' to '$newValue'.";
       }
 
-      $fieldvalues['history'].=$text;
+      $fieldvalues['history'].=$text ?? '';
       unset($text);
       $ra->Movenext();
    }

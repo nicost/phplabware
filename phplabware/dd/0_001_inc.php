@@ -67,9 +67,11 @@
    $db->Execute("CREATE INDEX users_id_index ON users (id)"); 
    $db->Execute("CREATE INDEX users_groupid_index ON users (groupid)"); 
    $db->Execute("CREATE INDEX users_login_index ON users (login)"); 
-   $db->Execute("CREATE INDEX users_login_index ON users (login(10))"); 
+   if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+      $db->Execute("CREATE INDEX users_login_index ON users (login(10))");
    $db->Execute("CREATE INDEX users_pwd_index ON users (pwd)"); 
-   $db->Execute("CREATE INDEX users_pwd_index ON users (pwd(10))"); 
+   if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+      $db->Execute("CREATE INDEX users_pwd_index ON users (pwd(10))");
    $result=$db->Execute("CREATE TABLE groups 
 	(id int PRIMARY KEY, 
 	name text, 
@@ -102,7 +104,8 @@
    if (!$result) $test=false;
    $db->Execute("CREATE INDEX tables_id_index ON tableoftables (id)"); 
    $db->Execute("CREATE INDEX tables_tablename_index ON tableoftables (tablename)"); 
-   $db->Execute("CREATE INDEX tables_tablename_index ON tableoftables (tablename(10))"); 
+   if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+      $db->Execute("CREATE INDEX tables_tablename_index ON tableoftables (tablename(10))");
 
    // insert sysadmin and admin group
    $pass= md5($pwd);

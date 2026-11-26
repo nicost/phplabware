@@ -22,11 +22,12 @@ require('./include.php');
 $post_vars = 'email,id,firstname,lastname,login,me,modify,perms,perms2,perms3,pwd,pwdcheck,user_group,user_add_groups,';
 $post_vars .= 'create,user_add,';
 
-if (!$type)
-   $type=$_GET['type'];
+$type=$_GET['type'] ?? '';
+$title='';
 // prevent cross-site scripting
+// (passwords are only hashed, never shown: encoding them would make the hash differ from the one made at login)
 foreach ($_POST as $key => $value) {
-   if (!is_array($value))
+   if (!is_array($value) && $key!='pwd' && $key!='pwdcheck')
        $_POST[$key] = htmlspecialchars($value, ENT_QUOTES, ini_get("default_charset") );
 }
 globalize_vars ($post_vars, $_POST);
@@ -85,7 +86,9 @@ function delete_user ($db, $id) {
    global $USER;
 
    include ('./includes/defines_inc.php');
+   $id=(int)$id;
    $tables=tablestring($db);
+   $user_group=get_cell ($db,'users','groupid','id',$id);
    $original_permissions=get_cell ($db,'users','permissions','id',$id);
    $original_permissions2=get_cell ($db,'users','permissions2','id',$id);
    $original_login=get_cell($db,'users','login','id',$id);
@@ -107,13 +110,13 @@ function delete_user ($db, $id) {
    if ($tables) {
       $table=strtok($tables,",");
       while ($table) {
-         $query="DELETE FROM $table WHERE ownerid='$id'";
+         $query="DELETE FROM $table WHERE ownerid=$id";
          if (!$db->Execute($query))
             $test=false;
          $table=strtok (",");
        }
    }
-   $query="DELETE FROM users WHERE id='$id'";
+   $query="DELETE FROM users WHERE id=$id";
    if (!$db->Execute($query) )
       $test=false;
    if ($test) {
@@ -136,6 +139,8 @@ function delete_user ($db, $id) {
 function modify ($db, $type) {
    global $_POST, $USER, $perms, $perms2, $perms3, $post_vars;
 
+   // the password is hashed, so take it before escaping (login hashes the raw password)
+   $pwd=(string)($_POST['pwd'] ?? '');
    // quote all bad characters:
    foreach ($_POST as $key=>$value) {
       if (!is_array($_POST[$key])) {
@@ -143,15 +148,19 @@ function modify ($db, $type) {
       }
    }
  
-   $id=$_POST['id'];
-   $login=$_POST['login'];
-   $pwd=$_POST['pwd'];
-   $user_group=$_POST['user_group'];
-   $user_add_groups=$_POST['user_add_groups'];
-   $firstname=$_POST['firstname'];
-   $lastname=$_POST['lastname'];
-   $email=$_POST['email'];
-   $USER['settings']['style']=$_POST['user_style'];
+   $id=$_POST['id'] ?? 0;
+   $login=$_POST['login'] ?? '';
+   $user_group=$_POST['user_group'] ?? 0;
+   $user_add_groups=$_POST['user_add_groups'] ?? false;
+   $firstname=$_POST['firstname'] ?? '';
+   $lastname=$_POST['lastname'] ?? '';
+   $email=$_POST['email'] ?? '';
+   if (isset($_POST['user_style']))
+      $USER['settings']['style']=$_POST['user_style'];
+   $permissions=0;
+   $permissions2=0;
+   $permissions3=0;
+   $result='';
 
    if($perms)
       for ($i=0; $i<sizeof($perms); $i++)
@@ -171,6 +180,15 @@ function modify ($db, $type) {
 
    // include here, to avoid being overwritten by post_vars 
    include ('./includes/defines_inc.php');
+
+   // these end up unquoted in SQL
+   $id=(int)$id;
+   $user_group=(int)$user_group;
+   $user_add_groups=is_array($user_add_groups) ? array_map('intval',$user_add_groups) : array();
+   $original_permissions=0;
+   // only a superuser can hand out superuser rights
+   if (!($USER['permissions'] & $SUPER))
+      $permissions=(int)$permissions & ~$SUPER;
 
    // check whether status of the victim is smaller than 
    //  the current users status
@@ -207,7 +225,7 @@ function modify ($db, $type) {
 	 $db->Execute ("DELETE FROM usersxgroups WHERE usersid=$id");
 	 if ($user_add_groups)
 	    foreach ($user_add_groups AS $add_groupid)
-	       $db->Execute("INSERT INTO usersxgroups VALUES ('$id','$add_groupid')");
+	       $db->Execute("INSERT INTO usersxgroups VALUES ($id,$add_groupid)");
       } else
          echo "Could not modify settings of user: <i>".stripslashes($firstname) . ' ' . stripslashes($lastname) . "</i>.<br>\n";
    } elseif ($type =='create') {
@@ -222,7 +240,7 @@ function modify ($db, $type) {
             echo "User <i>$firstname $lastname</i> added.<br>\n";
 	    if ($user_add_groups)
 	       foreach ($user_add_groups AS $add_groupid)
-	          $db->Execute("INSERT INTO usersxgroups VALUES ('$id','$add_groupid')");
+	          $db->Execute("INSERT INTO usersxgroups VALUES ($id,$add_groupid)");
          } 
          else
             echo "Failed to add user: <i>$firstname $lastname</i>.<br>\n";
@@ -253,7 +271,7 @@ function modify ($db, $type) {
             $db->Execute ("DELETE FROM usersxgroups WHERE usersid=$id");
 	    if ($user_add_groups)
 	       foreach ($user_add_groups AS $add_groupid)
-	          $db->Execute("INSERT INTO usersxgroups VALUES ('$id','$add_groupid')");
+	          $db->Execute("INSERT INTO usersxgroups VALUES ($id,$add_groupid)");
          }
       }
       else
@@ -269,7 +287,7 @@ function modify ($db, $type) {
  *
  */
 function show_user_form ($type) {
-   global $userfields, $_SERVER, $perms, $USER, $db, $system_settings;
+   global $userfields, $_SERVER, $perms, $perms2, $perms3, $USER, $db, $system_settings;
 
    include ('./includes/defines_inc.php');
 
@@ -277,12 +295,15 @@ function show_user_form ($type) {
    $fieldname = strtok ($userfields,",");
    while ($fieldname) {
       global ${$fieldname};
-      ${$fieldname} = str_replace('"','&quot;',${$fieldname});
+      ${$fieldname} = str_replace('"','&quot;',(string)${$fieldname});
       $fieldname=strtok(",");
    }
    // these are bit masks; PHP 8 refuses bitwise operations on empty strings
    $permissions=(int)$permissions;
    $permissions2=(int)$permissions2;
+   $permissions3=0;
+   // permissions of the user being edited (before the posted ones are added)
+   $status=$permissions;
 
    if($perms)
       for ($i=0; $i<sizeof($perms); $i++)
@@ -328,7 +349,8 @@ function show_user_form ($type) {
    }
    if ($type=='me') {
       echo "<tr><td>Menu display: </td>";
-      if ($USER['settings']['menustyle'])
+      $dchecked=$schecked='';
+      if (!empty($USER['settings']['menustyle']))
          $dchecked='checked';
       else
          $schecked='checked';
@@ -348,11 +370,7 @@ function show_user_form ($type) {
              } else {
                  $entry='default';
              }
-             if ($file==$USER['settings']['style']) {
-                $selected='selected';
-             } else {
-                 unset($selected);
-             }
+             $selected = ($file==$USER['settings']['style']) ? 'selected' : '';
              echo "<option $selected value=\"$file\">$entry</option>\n";
          }
       }
@@ -366,7 +384,8 @@ function show_user_form ($type) {
       echo $r->GetMenu2('user_group',$groupid,false);
       echo "</td>\n</tr>";
       echo "<tr>\n<td>Additional groups:</td>\n<td>";
-      $r=$db->Execute("SELECT groupsid FROM usersxgroups WHERE usersid=$id");
+      $add_groups=array();
+      $r=$db->Execute("SELECT groupsid FROM usersxgroups WHERE usersid=".(int)$id);
       while ($r && !$r->EOF) {
          $add_groups[]=$r->fields['groupsid'];
          $r->MoveNext();
@@ -528,6 +547,7 @@ if ($_POST) {
       }
       if (substr($key, 0, 3) == "mop") {
          $modarray = explode ("_", $key);
+         $modarray[1]=(int)($modarray[1] ?? 0);
          $mod = true;
       } 
    }

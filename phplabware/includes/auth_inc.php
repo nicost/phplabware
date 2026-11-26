@@ -25,9 +25,11 @@ function getUserInfo ($db, $username,$userid)
    include ('./includes/defines_inc.php');
 
    if ($userid) {
-      $db_query = "SELECT * FROM users WHERE id=$userid";
+      $db_query = "SELECT * FROM users WHERE id=".(int)$userid;
    } elseif ($username) {
-      $db_query = "SELECT * FROM users WHERE login='$username'";
+      $db_query = "SELECT * FROM users WHERE login=".$db->qStr((string)$username);
+   } else {
+      return false;
    }
    $db_result = $db->Execute($db_query);
    if (! ($db_result) ) {
@@ -36,21 +38,21 @@ function getUserInfo ($db, $username,$userid)
    }
    // save frequently used variables
    $USER=$db_result->fields;
-   $USER['settings']=unserialize($USER['settings']);
-   if ($USER['permissions2'] & $IP_SETTINGS) {
+   $USER['settings']=unserialize((string)$USER['settings'],['allowed_classes'=>false]);
+   if ((int)($USER['permissions2'] ?? 0) & $IP_SETTINGS) {
       // get IP from user here...
       $ip=$_SERVER['REMOTE_ADDR'];
-      $ip=explode('.',$ip);
+      $ip=array_map('intval', array_pad(explode('.',$ip),4,0));
       $db_query = "SELECT settings from usersettings WHERE userid={$db_result->fields['id']} AND ip0={$ip[0]} AND ip1={$ip[1]} AND ip2={$ip[2]} AND ip3={$ip[3]}";
       $db_result=$db->Execute($db_query);
       if ($db_result->fields[0])
-         $USER['settings']=unserialize($db_result->fields[0]);
+         $USER['settings']=unserialize((string)$db_result->fields[0],['allowed_classes'=>false]);
       else // default new users to menus!
          $USER['settings']['menustyle']=1;
    }
    $USER['group_list']=$USER['groupid'];
    $USER['group_array'][]=$USER['groupid'];
-   $rg=$db->Execute("SELECT groupsid FROM usersxgroups WHERE usersid='".$USER["id"]."'");
+   $rg=$db->Execute("SELECT groupsid FROM usersxgroups WHERE usersid=".(int)$USER["id"]);
    while ($rg && !$rg->EOF) {
       $USER['group_list'].=','.$rg->fields['groupsid'];
       $USER['group_array'][]=$rg->fields['groupsid'];
@@ -85,7 +87,7 @@ if ($use_sessions) {
       if (!empty($_POST['logon']) && $_POST['logon']=='true') {
          $PHP_AUTH_USER=$_POST['user'];
          $PHP_AUTH_PW=$_POST['pwd'];
-      } elseif ( isset($system_settings['direct_login']) ) {
+      } elseif ( !empty($system_settings['direct_login']) ) {
          if (!empty($_GET['user'])) {
             $PHP_AUTH_USER=$_GET['user'];
          }
@@ -109,11 +111,13 @@ if ($use_sessions) {
          $pwd=md5($PHP_AUTH_PW);
          $db_query = "SELECT login FROM users WHERE login=? AND pwd=?";
          $db_result = $db->Execute($db_query, array($PHP_AUTH_USER, $pwd) );
-         if ($db_result)
+         $auth=false;
+         if ($db_result && !$db_result->EOF)
             $auth=$db_result->fields['login'];
          // check that there is no one else like this
-         $db_result->Movenext();
-         if (!$db_result->EOF)
+         if ($db_result)
+            $db_result->Movenext();
+         if ($db_result && !$db_result->EOF)
             $auth=false; 
 
          // if pam_prg is present, check whether the user is known on the system 
@@ -133,7 +137,7 @@ if ($use_sessions) {
  
          // if authenticated, this session is OK:
          if ($auth) {
-            if ( (!empty($_SESSION['javascript_enabled']) && $_SESSION['javascript_enabled'] ) || 
+            if ( !empty($_SESSION['javascript_enabled']) || 
             (!empty($_POST['javascript_enabled']) && $_POST['javascript_enabled']) || 
            (!empty($_GET['javascript_enabled']) && $_GET['javascript_enabled'] ) )
                $_SESSION['javascript_enabled']=true;
@@ -170,7 +174,7 @@ if ($use_sessions) {
    }
 
    // need to call this to maintain javascript state
-   $javascript_enabled=$_SESSION['javascript_enabled'];
+   $javascript_enabled=!empty($_SESSION['javascript_enabled']);
    if (!$PHP_AUTH_USER) {
       // display logon screen
       loginscreen();

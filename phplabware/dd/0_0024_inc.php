@@ -34,7 +34,8 @@ $db->Execute("CREATE INDEX pdbs_ownerid_index ON pdbs (ownerid)");
 $db->Execute("CREATE INDEX pdbs_date_index ON pdbs (date)");
 $db->Execute("CREATE INDEX pdbs_magic_index ON pdbs (magic)");
 $db->Execute("CREATE INDEX pdbs_title_index ON pdbs (title)");
-$db->Execute("CREATE INDEX pdbs_title_index ON pdbs (title(10))");
+if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+   $db->Execute("CREATE INDEX pdbs_title_index ON pdbs (title(10))");
 
 $tablesid=$db->GenID("tableoftables_id_seq");
 $query="INSERT INTO tableoftables VALUES ($tablesid,400,'pdbs','pb')";

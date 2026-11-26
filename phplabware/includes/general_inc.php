@@ -22,7 +22,7 @@
 function user_entry($id,$real_tablename) {
    global $db;
    $ownerid=get_cell($db,$real_tablename,'ownerid','id',$id);
-   $r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=$ownerid");
+   $r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".(int)$ownerid);
    if ($r->fields['email'])  {
       echo "<tr><th>Submitted by: </th><td><a href='mailto:".$r->fields["email"]."'>";
       echo $r->fields['firstname']." ".$r->fields['lastname']."</a></td>\n";
@@ -51,7 +51,7 @@ function date_entry($id,$real_tablename) {
    echo "<th>Date entered: </th><td colspan=3>$date</td></tr>\n";
    if ($lastmodby && $lastmoddate)  {
       echo "<tr>";
-      $r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=$lastmodby");
+      $r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".(int)$lastmodby);
       if ($r->fields["email"])  {
          echo "<tr><th>Last modified by: </th><td><a href='mailto:".$r->fields["email"]."'>";
          echo $r->fields["firstname"]." ".$r->fields["lastname"]."</a></td>\n";
@@ -74,18 +74,24 @@ function date_entry($id,$real_tablename) {
  * The ugly stuff with _POST could be done better
  * it would also be nicer if a string was returned instead of writing directly
  */
-function searchfield ($db,$tableinfo,$nowfield,$jscript) {
+function searchfield ($db,$tableinfo,$nowfield,$searchvalues,$jscript) {
    global $USER;
    $LAYOUT=16;
+   $formname='g_form';
+   if (!is_array($searchvalues))
+      $searchvalues=array();
    if (empty($_POST) || !array_key_exists('search', $_POST) ||
          $_POST['search'] != "Show All") {
-      $column=strtok($tableinfo->fields,",");
+      $column=strtok((string)$tableinfo->fields,",");
       while ($column) {
-         if (is_array($_POST) && array_key_exists($column, $_POST))
-            ${$column}=$_POST[$column];
+         if (array_key_exists($column, $searchvalues))
+            ${$column}=$searchvalues[$column];
          $column=strtok(",");
       }
    }
+   // the current search value for this field
+   if (!isset(${$nowfield['name']}))
+      ${$nowfield['name']}='';
 
    // cleanup nowfield variable to avoid cross-site scripting
    if (!empty(${$nowfield['name']})) {
@@ -111,13 +117,15 @@ function searchfield ($db,$tableinfo,$nowfield,$jscript) {
    // datatype of column ownerid is text (historical oversight...)
    elseif ($nowfield['name']=='ownerid') {
        //if ($list) {
-      $rowners=$db->Execute("SELECT ownerid FROM $tableinfo->realname");
+      $ownerids=array();
+      $ownerlist='';
+      $rowners=$db->Execute("SELECT DISTINCT ownerid FROM $tableinfo->realname WHERE ownerid IS NOT NULL");
       while ($rowners && !$rowners->EOF) {
          $ownerids[]=$rowners->fields[0];
          $rowners->MoveNext();
       }
       if ($ownerids) {
-          $ownerlist=implode(',',$ownerids);
+          $ownerlist=implode(',',array_map('intval',$ownerids));
       }
       if ($ownerlist) {   
          $rowners2=$db->Execute("SELECT lastname,id FROM users WHERE id IN ($ownerlist)");
@@ -149,7 +157,7 @@ function searchfield ($db,$tableinfo,$nowfield,$jscript) {
           $text="&nbsp;";
       echo "$text\n";
       // Draw a modify icon to let qualified users change the pulldown menus
-      if ( ($USER['permissions'] & $LAYOUT) && $_SESSION['javascript_enabled'])  {
+      if ( ($USER['permissions'] & $LAYOUT) && !empty($_SESSION['javascript_enabled']))  {
           $jscript2=" onclick='MyWindow=window.open (\"general.php?tablename=".$tableinfo->name."&amp;edit_type=$nowfield[ass_t]&amp;jsnewwindow=true&amp;formname=$formname&amp;selectname=$nowfield[name]"."\",\"type\",\"scrollbars,resizable,toolbar,status,menubar,width=600,height=400\");MyWindow.focus()'";
            echo "<A href=\"javascript:void(0)\" $jscript2> <img src=\"icons/edit_modify.png\" alt=\"modify {$nowfield['name']}\" title=\"modify {$nowfield['label']}\" border=\"0\"/></A>\n";
           //echo "<input type='button' name='edit_button' value='Edit $nowfield[label]' $jscript2><br>\n";
@@ -158,12 +166,12 @@ function searchfield ($db,$tableinfo,$nowfield,$jscript) {
    }
    elseif ($nowfield['datatype']== 'table') {
        $ass_tableinfo=new tableinfo ($db,$nowfield['ass_table_name'],false);
-       $rasslk=$db->Execute("SELECT columnname FROM {$ass_tableinfo->desname} WHERE id={$nowfield['ass_column']}");
+       $rasslk=$db->Execute("SELECT columnname FROM {$ass_tableinfo->desname} WHERE id=".(int)$nowfield['ass_column']);
        $ass_Allfields=getvalues($db,$ass_tableinfo,$rasslk->fields[0]);
        // scary acks, their ugliness shows that we need to reorganize some stuff
        $ass_Allfields[0]['name']=$nowfield['name']; 
        $ass_tableinfo->fields="{$nowfield['name']}";
-       searchfield($db,$ass_tableinfo,$ass_Allfields[0],$_POST,$jscript);
+       searchfield($db,$ass_tableinfo,$ass_Allfields[0],$searchvalues,$jscript);
     }
     elseif ($nowfield["datatype"]=="image")
        echo "<td style='width: 10%'>&nbsp;</td>";
@@ -175,17 +183,22 @@ function searchfield ($db,$tableinfo,$nowfield,$jscript) {
  *
  */
 function viewlist($db,$tableinfo,$viewid) {
+   $viewid=(int)$viewid;
    global $USER;
+   $list=array();
    $r=$db->Execute("SELECT columnid FROM tableviews WHERE viewnameid=$viewid AND viewmode=1");
    while ($r && !$r->EOF) {
-      $rb=$db->Execute("SELECT columnname,sortkey FROM {$tableinfo->desname} WHERE id={$r->fields[0]}");
-      $list[$rb->fields[1]]=$rb->fields[0];
+      $rb=$db->Execute("SELECT columnname,sortkey FROM {$tableinfo->desname} WHERE id=".(int)$r->fields[0]);
+      if ($rb && !$rb->EOF)
+         // keep columns that share a sortkey (keying on sortkey dropped them)
+         $list[]=array((int)$rb->fields[1],$rb->fields[0]);
       $r->MoveNext();
    }
-   //$r=$db->Execute("SELECT columnid FROM tableviews WHERE viewnameid=$viewid");
-   ksort($list);
-   reset($list);
-   return implode (",",$list);
+   // a view without (existing) columns: show the default columns
+   if (!$list)
+      return comma_array_SQL($db,$tableinfo->desname,'columnname',"WHERE display_table='Y'");
+   usort($list, fn($a,$b) => $a[0] <=> $b[0]);
+   return implode (",",array_column($list,1));
 }
 
       
@@ -229,7 +242,7 @@ function viewmenu($db, $tableinfo,$viewid,$useronly=1,$jscript='OnChange="docume
  *
  */
 function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr_curr_page,$page_array,$r=false) {
-   global $nr_records,$max_menu_length,$USER,$LAYOUT,$_SESSION;
+   global $nr_records,$max_menu_length,$USER,$LAYOUT,$_SESSION,$viewid;
 
    $first_record=($pr_curr_page - 1) * $num_p_r;
    $current_record=$first_record;
@@ -309,7 +322,7 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
             unset ($rp);
             $rp=$db->Execute("SELECT typeshort,id FROM {$nowfield['ass_t']} ORDER BY sortkey,typeshort");
             unset ($rbv);
-            unset ($valueArray);
+            $valueArray=array();
             $rbv=$db->Execute("SELECT typeid FROM {$nowfield['key_t']} WHERE recordid=$id");
             while ($rbv && !$rbv->EOF) {
                $valueArray[]=$rbv->fields[0];
@@ -358,7 +371,7 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
 
       // Action column - icons and javascript to enable these by Michael Muller
       // View action
-      if ($_SESSION['javascript_enabled']) {
+      if (!empty($_SESSION['javascript_enabled'])) {
          $jscript=" onclick='MyWindow=window.open (\"general.php?tablename=".$tableinfo->name."&amp;showid=$id&amp;jsnewwindow=true&amp;viewid=$viewid\",\"view\",\"status,menubar,toolbar,scrollbars,resizable,titlebar,width=700,height=500\");MyWindow.focus()'";
          echo "<A href=\"javascript:void(0)\" $jscript> <img src=\"icons/detail.png\" alt=\"detail\" title=\"detail\" border=\"0\"/></A>\n";
       } else {
@@ -367,7 +380,7 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
       if (may_write($db,$tableinfo->id,$id,$USER)) {
          // Change action
          // this works, but how do you go back from the modify window to this one???
-         if ($_SESSION['javascript_enabled']) {
+         if (!empty($_SESSION['javascript_enabled'])) {
             echo "<input type=\"hidden\" name=\"chg_" . $id . "\">\n";
             $jscript="Onclick=\"document.g_form.chg_$id.value='Change'; document.g_form.submit();\"";
             echo "<A href=\"javascript:void(0)\" $jscript> <img src=\"icons/edit_modify.png\" alt=\"modify\" title=\"modify\" border=\"0\"/></A>\n";
@@ -375,10 +388,10 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
             echo "<input type=\"submit\" name=\"chg_" . $id . "\" value=\"Change\">\n";
          }
          // Delete action
-         if (! $_SESSION['javascript_enabled']) {
+         if (empty($_SESSION['javascript_enabled'])) {
             $delstring = "<input type=\"submit\" name=\"del_" . $id . "\" value=\"Remove\">\n";
          } else {
-            $jstitle=str_replace("'"," ",$title);
+            $jstitle=str_replace("'"," ",(string)$title);
             $jstitleShort = substr($jstitle, 0, 30);
             $delstring = "onclick=\"if(confirm('Are you sure that you want to remove record $jstitleShort?'))";
             $delstring .= "{document.g_form.del_$id.value='Remove';document.g_form.submit();return true;}return false;\""; 
@@ -387,7 +400,7 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
          echo "$delstring\n";
       }
       /*
-      if ($_SESSION['javascript_enabled']) {
+      if (!empty($_SESSION['javascript_enabled'])) {
          $jscript=" onclick='MyWindow=window.open (\"general.php?tablename=".$tableinfo->name."&amp;showid=$id&amp;jsnewwindow=true\",\"view\",\"scrollbars,resizable,toolbar,status,menubar,width=700,height=500\");MyWindow.focus()'";
          echo "<input type=\"button\" name=\"view_" . $id . "\" value=\"View\" $jscript>\n";
       }
@@ -426,7 +439,7 @@ function display_table_change($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr
  *
  */
 function display_table_info($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr_curr_page,$page_array,$r=false,$viewid=false) {
-   global $nr_records,$USER,$LAYOUT,$_SESSION;
+   global $nr_records,$USER,$LAYOUT,$_SESSION,$viewid;
 
    $first_record=($pr_curr_page - 1) * $num_p_r;
    $current_record=$first_record;
@@ -442,7 +455,7 @@ function display_table_info($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr_c
    
    // Insert some javascript functions to be used for viewing, modifying and 
    // deleting entries
-  if ($_SESSION['javascript_enabled']) {
+  if (!empty($_SESSION['javascript_enabled'])) {
       echo "\n<script>\n";
       echo "function deleteEntry(shortTitle, element) {
         if( confirm(
@@ -478,7 +491,7 @@ function display_table_info($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr_c
             echo "<td>{$nowfield['link']}</td>\n";
          elseif ($nowfield['datatype']=='mpulldown')
             echo "<td align='left' cellpadding='5%'>{$nowfield['text']}</td>\n"; 
-         elseif ( $nowfield['datatype'] == 'textlong' && (strlen($nowfield['text'])>59) && $_SESSION['javascript_enabled'] && (substr($nowfield['text'],0,7) !='<a href') ) {
+         elseif ( $nowfield['datatype'] == 'textlong' && (strlen($nowfield['text'])>59) && !empty($_SESSION['javascript_enabled']) && (substr($nowfield['text'],0,7) !='<a href') ) {
             // provide long text by mouseover -- by MM
             $startofText = substr($nowfield['text'],0,60);
             echo "<td><a class='Tooltip' href=\"javascript:void(0);\" ";
@@ -506,7 +519,7 @@ function display_table_info($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr_c
       // Action column - icons and javascript to enable these by Michael Muller
       echo "<td align='center'>&nbsp;\n";  
       // View action
-      if ($_SESSION['javascript_enabled']) {
+      if (!empty($_SESSION['javascript_enabled'])) {
          $jscript=" onclick='MyWindow=window.open (\"general.php?tablename=".$tableinfo->name."&amp;showid=$id&amp;jsnewwindow=true&amp;viewid=$viewid\",\"view\",\"status,menubar,toolbar,scrollbars,resizable,titlebar,width=700,height=500\");MyWindow.focus()'";
          echo "<A href=\"javascript:void(0)\" $jscript> <img src=\"icons/detail.png\" alt=\"detail\" title=\"detail\" border=\"0\"/></A>\n";
       } else {
@@ -515,17 +528,17 @@ function display_table_info($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr_c
       if (may_write($db,$tableinfo->id,$id,$USER)) {
          // Modify action
          // this works, but how do you go back from the modify window to this one???
-         if ($_SESSION['javascript_enabled']) {
+         if (!empty($_SESSION['javascript_enabled'])) {
             $jscript="onclick='MyWindow=window.open (\"general.php?tablename=".$tableinfo->name."&amp;jsnewwindow=true&amp;modify=true&amp;mod_".$id."=Modify\",\"modify\",\"scrollbars,resizable,status,menubar,toolbar,width=700,height=500\");MyWindow.focus()'";
             echo "<A href=\"javascript:void(0)\" $jscript> <img src=\"icons/edit_modify.png\" alt=\"modify\" title=\"modify\" border=\"0\"/></A>\n";
          } else {
             echo "<input type=\"submit\" name=\"mod_" . $id . "\" value=\"Modify\">\n";
          }
          // Delete action
-         if (! $_SESSION['javascript_enabled']) {
+         if (empty($_SESSION['javascript_enabled'])) {
             $delstring = "<input type=\"submit\" name=\"del_" . $id . "\" value=\"Remove\">\n";
          } else {
-	        $jstitle=str_replace("'"," ",$title);
+	        $jstitle=str_replace("'"," ",(string)$title);
             $jstitleShort = substr($jstitle, 0, 30);
             $delstring = "<input type='hidden' name='del_$id'>\n";
             $delstring .= "<a href='javascript:deleteEntry(\"$jstitleShort\", document.g_form.del_$id)'>\n";
@@ -541,7 +554,7 @@ function display_table_info($db,$tableinfo,$Fieldscomma,$pr_query,$num_p_r,$pr_c
    // Add Record button
    if (may_write($db,$tableinfo->id,false,$USER)) {
       echo "<tr><td colspan=20 align='center'>";
-      if ($_SESSION['javascript_enabled']) {
+      if (!empty($_SESSION['javascript_enabled'])) {
          $jscript=" onclick='MyWindow=window.open (\"general.php?tablename=".$tableinfo->name."&amp;add=Add&amp;jsnewwindow=true\",\"view\",\"scrollbars,resizable,toolbar,status,menubar,width=700,height=500\");MyWindow.focus()'";
          echo "<input type=\"button\" name=\"add\" value=\"Add Record\" $jscript>";
       }
@@ -578,8 +591,9 @@ function display_record($db,$Allfields,$id,$tableinfo,$backbutton=true,$previous
    $count=0;
    echo "<tr>\n";
    // if viewid is defined we will over-ride display record with values from the view settings
+   $viewlist=array();
    if ($viewid) {
-      $r=$db->Execute("SELECT columnid FROM tableviews WHERE viewnameid=$viewid AND viewmode=2");
+      $r=$db->Execute("SELECT columnid FROM tableviews WHERE viewnameid=".(int)$viewid." AND viewmode=2");
       while ($r && !$r->EOF) {
          $viewlist[]=$r->fields[0];
          $r->MoveNext();
@@ -618,7 +632,7 @@ function display_record($db,$Allfields,$id,$tableinfo,$backbutton=true,$previous
          }
          elseif ($nowfield['datatype']=='file' || $nowfield['datatype']=='image') {
             // if this came through a associated table:
-            if ($nowfield['nested']['nested_tbname'] && $nowfield['nested']['nested_columnid'])
+            if (!empty($nowfield['nested']['nested_tbname']) && !empty($nowfield['nested']['nested_columnid']))
                $files=get_files($db,$nowfield['nested']['nested_tbname'],$nowfield['nested']['nested_id'],$nowfield['nested']['nested_columnid'],0,'big');
             // the normal/direct way
             else
@@ -638,7 +652,7 @@ function display_record($db,$Allfields,$id,$tableinfo,$backbutton=true,$previous
          // most datatypes are handled in getvalues
          else {
             echo "<th>$nowfield[label]</th>\n";
-	    if ($nowfield['link'])
+	    if (!empty($nowfield['link']))
                echo "<td colspan=2>{$nowfield['link']}</td>\n";
             else       
                echo "<td colspan=2>{$nowfield['text']}</td>\n";
@@ -661,6 +675,7 @@ function display_record($db,$Allfields,$id,$tableinfo,$backbutton=true,$previous
    //echo "<input type='hidden' name='jsnewwindow' value='false'>\n";
 
    // for organizational purpose, define buttons here:
+   $previousbutton=$nextbutton=$modifybutton=$closebutton='';
    // next and previous buttons
    if ($previousid)
       $previousbutton="<input type=\"button\" name=\"view_".$previousid."\" value=\"Previous\" onClick='MyWindow=window.open(\"general.php?tablename={$tableinfo->name}&amp;showid=$previousid&amp;jsnewwindow=true&amp;viewid=$viewid\",\"view\",\"scrollbars,resizable,toolbar,width=600,height=400\")'>\n";
@@ -763,7 +778,7 @@ function show_reports($db,$tableinfo,$recordid=false,$viewid=false) {
          if (!(isset($USER['settings']['reportoutput'])) || $USER['settings']['reportoutput']==1)
              $checked='checked';
          $menu.="<input type='radio' name='reportoutput' $checked value='1' onClick='document.g_form.submit();'>screen\n";
-         if ($USER['settings']['reportoutput']==2)
+         if (($USER['settings']['reportoutput'] ?? 1)==2)
              $checked2='checked';
          $menu.="<input type='radio' name='reportoutput' $checked2 value='2' onClick='document.g_form.submit();'>file\n";
 
@@ -783,14 +798,14 @@ function show_reports($db,$tableinfo,$recordid=false,$viewid=false) {
  *
  */
 function display_add($db,$tableinfo,$Allfields,$id,$namein,$system_settings) { 
+   $id=(int)$id;
    global $PHP_SELF,$md,$max_menu_length,$USER,$LAYOUT,$_POST,$_SESSION;
    
    $dbstring=$PHP_SELF;$dbstring.="?";$dbstring.="tablename=".$tableinfo->name."&";
    echo "<form method='post' id='protocolform' enctype='multipart/form-data' name='subform' action='$dbstring";
 	?>'><?php
 
-   if (!$magic)
-      $magic=time();
+   $magic=time();
    echo "<input type='hidden' name='magic' value='$magic'>\n";
    echo "<input type='hidden' name='md' value='$md'>\n";
    echo "<table border=0 align='center'>\n";   
@@ -805,6 +820,8 @@ function display_add($db,$tableinfo,$Allfields,$id,$namein,$system_settings) {
    
    foreach ($Allfields as $nowfield) {
       if (!is_array($nowfield)) continue; // getvalues() includes the bare record id
+      // a new record has no values yet
+      $nowfield += array('values'=>'','text'=>'');
       // give plugin a chance to modify data
       if (function_exists('plugin_display_add_pre'))
          plugin_display_add_pre($db,$tableinfo->id,$nowfield);
@@ -932,10 +949,10 @@ function display_add($db,$tableinfo,$Allfields,$id,$namein,$system_settings) {
              echo "<td><input type='submit' name='def_".$files[$i]["id"]."' value='Delete' Onclick=\"if(confirm('Are you sure the file ".$files[$i]["name"]." should be removed?')){return true;}return false;\"></td></tr>\n";
           }
           echo '<tr><th>Upload '.$nowfield['datatype']."</th>\n";
-	       echo "<td>&nbsp;</td><td><input type='file' name='".$nowfield['name']."[]' value='$filename'></td>\n";
+	       echo "<td>&nbsp;</td><td><input type='file' name='".$nowfield['name']."[]' value=''></td>\n";
 	       echo "</tr></table><br>\n\n";
        }  elseif ($nowfield['datatype']=='mpulldown') {
-           unset ($valueArray);
+           $valueArray=array();
            // get previous value	
            $r=$db->Execute("SELECT typeshort,id FROM {$nowfield['ass_t']} ORDER BY sortkey,type");
            $rbv=$db->Execute("SELECT typeid FROM {$nowfield['key_t']} WHERE recordid=$id");
@@ -977,7 +994,7 @@ function display_add($db,$tableinfo,$Allfields,$id,$namein,$system_settings) {
 
    // submit and clear buttons
    echo "<td align='center'>\n";
-   if ($_SESSION['javascript_enabled']) {
+   if (!empty($_SESSION['javascript_enabled'])) {
       echo "<input type='hidden' name='subm' value=''>\n";
       // echo "<input type='button' name='sub' value='$value' onclick='document.subform.subm.value=\"$value\"; document.subform.submit(); window.opener.document.g_form.search.value=\"Search\"; window.opener.document.g_form.submit(); window.opener.focus(); self.close();'>\n";
       echo "<input type='button' name='sub' value='$value' onclick='document.subform.subm.value=\"$value\"; document.subform.submit();'>\n";
@@ -1004,13 +1021,17 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
 {
    global $system_settings;
 
+   $id=false;
+   $r=false;
    if ($qfield) {
-      $r=$db->Execute("SELECT $fields FROM $tableinfo->realname WHERE $qfield=$field"); 
+      // $field usually is a record id from the request
+      $fieldsql = ($qfield=='id') ? (int)$field : $db->qStr((string)$field);
+      $r=$db->Execute("SELECT $fields FROM $tableinfo->realname WHERE $qfield=$fieldsql"); 
       if ($qfield=='id') {
-         $id=$field;
+         $id=(int)$field;
       } else {
-         $rid=$db->Execute("SELECT id FROM $tableinfo->realname WHERE $qfield=$field");
-         $id=$rid->fields['id'];
+         $rid=$db->Execute("SELECT id FROM $tableinfo->realname WHERE $qfield=$fieldsql");
+         $id=$rid ? $rid->fields['id'] : false;
       }
    }
 
@@ -1019,9 +1040,9 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
    foreach ($columns as $column) {
       if($column!='id') {
          if (!empty($r))
-            // Take slashes out that were put in to be able to enter stuff into the database
-            ${$column}['values']= stripslashes($r->fields[$column]);
-         $rb=$db->CacheExecute(2,"SELECT id,label,datatype,display_table,display_record,associated_table,key_table,associated_column,associated_local_key,required,link_first,link_last,modifiable FROM $tableinfo->desname WHERE columnname='$column'");
+            // values are stored unescaped (the database layer quotes them), so show them as they are
+            ${$column}['values']= (string)($r->fields[$column] ?? '');
+         $rb=$db->CacheExecute(2,"SELECT id,label,datatype,display_table,display_record,associated_table,key_table,associated_column,associated_local_key,required,link_first,link_last,modifiable FROM $tableinfo->desname WHERE columnname=".$db->qStr((string)$column));
          ${$column}['name']=$column;
          ${$column}['columnid']=$rb->fields['id'];
          ${$column}['label']=$rb->fields['label'];
@@ -1095,8 +1116,8 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
             elseif ($rb->fields['datatype']=='mpulldown') {
                unset($rasst);
                unset($rasst2);
-               unset ($typeids);
-               $rasst=$db->Execute("SELECT typeid FROM {${$column}['key_t']} WHERE recordid='$id'");
+               $typeids='';
+               $rasst=$db->Execute("SELECT typeid FROM {${$column}['key_t']} WHERE recordid=".(int)$id);
                while ($rasst && !$rasst->EOF){
                   $typeids.=$rasst->fields[0].',';
                   $rasst->MoveNext();
@@ -1116,7 +1137,7 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
                   ${$column}['text']='';
                }
                else {
-                  if ($_SESSION['javascript_enabled']) {
+                  if (!empty($_SESSION['javascript_enabled'])) {
                      // with javascript the tooltip stuff will take care of long text fields
                      ${$column}['text']=${$column}['values'];
                   } else {
@@ -1142,7 +1163,7 @@ function getvalues($db,$tableinfo,$fields,$qfield=false,$field=false)
                }
             }
             elseif ($rb->fields['datatype']=='user') {
-               $rname=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".${$column}["values"]);
+               $rname=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".(int)${$column}["values"]);
                if ($rname && $rname->fields) {
                   if ($rname->fields['email'])
                      ${$column}['text']="<a href='mailto:".$rname->fields['email']."'>".$rname->fields['firstname']." ".$rname->fields['lastname']."</a>\n";
@@ -1297,7 +1318,7 @@ function set_default($db,$tableinfo,$Fieldscomma,$USER,$system_settings) {
          $fields[$nowfield['name']]=get_access(false,$nowfield['name']);
       } else {
          // here we pick up values we got from the plugin code
-         $fields[$nowfield['name']]=$nowfield['values'];
+         $fields[$nowfield['name']]=$nowfield['values'] ?? '';
       }
 
       // For required fields, we simply enter the field name, or 0 for numerics
@@ -1368,6 +1389,7 @@ function show_g($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true,$prev
  */
 function process_file($db,$fileid,$system_settings) {
    global $_FILES,$_POST;
+   $fileid=(int)$fileid;
    $mimetype=get_cell($db,'files','mime','id',$fileid);
    if (!strstr($mimetype,'html')) {
       $word2html=$system_settings['word2html'];
@@ -1377,14 +1399,14 @@ function process_file($db,$fileid,$system_settings) {
          return false;
       if ($wv_version<0.7) {
          $temp=$system_settings["tmpdir"]."/".uniqid("file");
-         $command= "$word2html $filepath $temp";
+         $command= "$word2html ".escapeshellarg($filepath)." ".escapeshellarg($temp);
          $result=exec($command);
       }
       // version of wvHtml >= 0.7 have to be called differently:
       //if (@is_readable($temp) || @filesize($temp) < 1) {
       else {
          $converted_file=uniqid("file");
-         $command="$word2html --targetdir=".$system_settings["tmpdir"]." \"$filepath\" $converted_file";
+         $command="$word2html --targetdir=".escapeshellarg($system_settings["tmpdir"])." ".escapeshellarg($filepath)." ".escapeshellarg($converted_file);
          $result=exec($command);
 	 $temp=$system_settings["tmpdir"]."/".$converted_file;
       } 
@@ -1401,10 +1423,10 @@ function process_file($db,$fileid,$system_settings) {
             $type=substr(strrchr($mime,"/"),1);
             $size=filesize($temp);
             $id=$db->GenID("files_id_seq");
-            $query="INSERT INTO files (id,filename,mime,size,title,tablesfk,ftableid,ftablecolumnid,type) VALUES ($id,'$filename','$mime','$size','".$r->fields("title")."','".$r->fields("tablesfk")."','".$r->fields("ftableid")."','".$r->fields("ftablecolumnid")."','$type')";
+            $query="INSERT INTO files (id,filename,mime,size,title,tablesfk,ftableid,ftablecolumnid,type) VALUES ($id,".$db->qStr((string)$filename).",".$db->qStr($mime).",".(int)$size.",".$db->qStr((string)$r->fields("title")).",".(int)$r->fields("tablesfk").",".(int)$r->fields("ftableid").",".(int)$r->fields("ftablecolumnid").",".$db->qStr($type).")";
            if ($db->execute($query)) {
                 $newloc=file_path($db,$id);
-               shell_exec("mv $temp '$newloc'");
+               rename($temp,$newloc);
                 return $id;
             }
             else
@@ -1453,6 +1475,9 @@ function indexfile ($db,$tableinfo,$indextable,$recordid,$fileid,$htmlfileid)
  * that can be used in a SQL search
  */
 function find_nested_match($db,$tableinfo,$field,$value,$first=true) {
+   // $field can come from the request: it has to be a column of this table
+   if (!in_array($field,explode(',',(string)$tableinfo->fields),true))
+      return $value;
    $info=getvalues($db,$tableinfo,$field);
 
    if ($info[0]['datatype']=='table') {
@@ -1461,13 +1486,13 @@ function find_nested_match($db,$tableinfo,$field,$value,$first=true) {
    } elseif ($info[0]['datatype']=='int') {
       $value= trim($value);
       // I am getting desperate, but the browser inserts junk in the first postions, test if it is a number, if not, delete it. 
-      if (!is_numeric($value[0])) {
+      if (!is_numeric(substr($value,0,1))) {
          $value=substr($value,1);
       }
       return get_cell($db,$tableinfo->realname,'id',$field,(int) $value);
    } elseif ($info[0]['datatype']=='float') {
       $value= trim($value);
-      if (!is_numeric($value[0])) {
+      if (!is_numeric(substr($value,0,1))) {
          $value=substr($value,1);
       }
       return get_cell($db,$tableinfo->realname,'id',$field,(float) $value);

@@ -42,6 +42,9 @@ foreach ($_POST as $key => $val) {
 }
 reset($_POST);
 
+$jsfiles=false;
+$tplmessage='';
+$string='';
 printheader($httptitle,false,$jsfiles);
 
 foreach ($_POST as $key => $val) {
@@ -86,7 +89,7 @@ if (!$tablename) {
 
 echo $tplmessage;
 
-$r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename='$tablename'");
+$r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename=".$db->qStr((string)$tablename));
 $tableid=$r->fields['id'];
 $tablelabel=$r->fields['label'];
 $tabledesc=$r->fields[1];
@@ -117,7 +120,7 @@ echo "<td>&nbsp;</td>\n";
 echo "<td align='center'><input type='submit' name='addreport' value='Add'></td></tr>\n\n";
 
 // Loop through existing templates
-$rp=$db->Execute("SELECT id,label,sortkey,filesize FROM reports WHERE tableid='$tableid' ORDER BY sortkey");
+$rp=$db->Execute("SELECT id,label,sortkey,filesize FROM reports WHERE tableid=".(int)$tableid." ORDER BY sortkey");
 $rownr=0;
 while ($rp && !$rp->EOF) {
    $id=$rp->fields["id"];

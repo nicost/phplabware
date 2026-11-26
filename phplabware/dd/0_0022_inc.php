@@ -35,7 +35,8 @@ $db->Execute("CREATE INDEX protocols_ownerid_index ON protocols (ownerid)");
 $db->Execute("CREATE INDEX protocols_date_index ON protocols (date)");
 $db->Execute("CREATE INDEX protocols_magic_index ON protocols (magic)");
 $db->Execute("CREATE INDEX protocols_name_index ON protocols (title)");
-$db->Execute("CREATE INDEX protocols_name_index ON protocols (title(10))");
+if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+   $db->Execute("CREATE INDEX protocols_name_index ON protocols (title(10))");
 $query="CREATE TABLE pr_type1 
 	(id int PRIMARY KEY,
 	 sortkey int,

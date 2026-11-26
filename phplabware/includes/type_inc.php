@@ -30,13 +30,16 @@ function update_opener_js ($db,$table) {
    $r=$db->Execute($query);
    $rownr=0;
    // enter all entries into array
-   while (!($r->EOF) && $r) {
-      $result.=",\n   new Array(\"".$r->fields[1]."\",\"".$r->fields[0]."\")";
+   while ($r && !$r->EOF) {
+      $result.=",\n   new Array(".json_encode((string)$r->fields[1]).",".json_encode((string)$r->fields[0]).")";
       $r->MoveNext();
    }
    $result.="\n )\n)\n";
-   $form=$_GET['formname'];
-   $select=$_GET['selectname'];
+   // these end up in javascript: only allow plain names
+   $form=$_GET['formname'] ?? '';
+   $select=$_GET['selectname'] ?? '';
+   if (!is_valid_identifier($form) || !is_valid_identifier($select))
+      return $result."// End of Javascript -->\n</script>\n";
    $result.="fillSelectFromArray(opener.document.$form.$select,typeinfo[0])\n";
    $result.="// End of Javascript -->\n</script>\n";
    return $result;
@@ -56,11 +59,18 @@ function show_type ($db,$table,$name, $tablename=false) {
       $dbstring.="tablename=$tablename&"; 
    $dbstring.="edit_type=$table&";
    // propagate the form and select name as GET variables to be able to manipulate the select list with javascript
-   $dbstring.='formname='.$_GET['formname'].'&';
-   $dbstring.='selectname='.$_GET['selectname'].'&';
-   if($_POST['type_name']) {
+   $formname=$_GET['formname'] ?? '';
+   $selectname=$_GET['selectname'] ?? '';
+   if (!is_valid_identifier($formname))
+      $formname='';
+   if (!is_valid_identifier($selectname))
+      $selectname='';
+   $dbstring.='formname='.$formname.'&';
+   $dbstring.='selectname='.$selectname.'&';
+   if(!empty($_POST['type_name'])) {
       $name=$_POST['type_name'];
    }
+   $name=htmlspecialchars((string)$name,ENT_QUOTES);
    echo "<form method='post' id='typeform' enctype='multipart/form-data' ";
    echo "action='$dbstring'>\n"; 
    echo "<input type='hidden' name='edit_type' value='$table'>\n";
@@ -107,7 +117,8 @@ function show_type ($db,$table,$name, $tablename=false) {
       echo "<td><input type='text' id='type_typeshort_$id' name='type_typeshort_$id' value='$typeshort' onchange='tellServer(\"$dbstring"."\", $id, \"typeshort\");'></td>\n";
       echo "<td><input type='text' id='type_sortkey_$id' name='type_sortkey_$id' value='$sortkey' onchange='tellServer(\"$dbstring"."\", $id, \"sortkey\");'></td>\n";
       // When Javascript is on we do not need Modify buttons here:
-      if (!$_SESSION['javascript_enabled']) {
+      $modstring='';
+      if (empty($_SESSION['javascript_enabled'])) {
          $modstring = "<input type='submit' name='mdtype"."_$id' value='Modify'>";
       }
       $delstring = "<input type='submit' name='dltype"."_$id' value='Remove' ";
@@ -147,13 +158,15 @@ function show_type ($db,$table,$name, $tablename=false) {
 function del_type ($db,$table,$id,$tableinfo) {
    global $_POST, $_GET;
 
-   if (! $id == $_POST["type_id_$id"]) {
+   $id=(int)$id;
+   $string='';
+   if (! $id == ($_POST["type_id_$id"] ?? null)) {
       echo "ERROR";
    }
    if ($tableinfo->realname) {
       $recordref=get_cell($db,$tableinfo->desname,'columnname','associated_table',$table);
       if ($id) {
-         $r=$db->Execute("UPDATE $tableinfo->realname SET $recordref=NULL WHERE $recordref='$id'");
+         $r=$db->Execute("UPDATE $tableinfo->realname SET $recordref=NULL WHERE $recordref=$id");
          if ($r) 
 	    $r=$db->Execute("DELETE FROM $table WHERE id=$id");
 	 if ($r) {
@@ -192,14 +205,12 @@ function del_type ($db,$table,$id,$tableinfo) {
 function mod_type ($db,$table,$id) {
    global $_POST;
    
-   if (! $id == $_POST["type_id_$id"]) {
-      echo "ERROR";
-   }
-   $type=$_POST['type_type_' . $id]; 
-   $typeshort=$_POST['type_typeshort_' . $id]; 
-   $sortkey=(int) $_POST['type_sortkey_' . $id];
-   if ($type && $typeshort && is_int($sortkey)) {
-      $r=$db->Execute("UPDATE $table SET type='$type',typeshort='$typeshort',sortkey=$sortkey WHERE id=$id"); 
+   $id=(int)$id;
+   $type=$_POST['type_type_' . $id] ?? ''; 
+   $typeshort=$_POST['type_typeshort_' . $id] ?? ''; 
+   $sortkey=(int) ($_POST['type_sortkey_' . $id] ?? 0);
+   if ($id && $type && $typeshort) {
+      $r=$db->Execute("UPDATE $table SET type=".$db->qStr((string)$type).",typeshort=".$db->qStr((string)$typeshort).",sortkey=$sortkey WHERE id=$id"); 
       if ($r) {
          echo "<h3 align='center'>Succesfully changed Record</h3>\n";
          echo update_opener_js ($db,$table);
@@ -220,12 +231,12 @@ function add_type ($db,$table) {
    global $_POST;
 
    $id=$db->GenId($table.'_id_seq');
-   $type=$_POST['newtype_type']; 
-   $typeshort=$_POST['newtype_typeshort']; 
-   $sortkey=(int) $_POST['newtype_sortkey'];
-   if ($type && $typeshort && is_int($sortkey)) {
+   $type=$_POST['newtype_type'] ?? ''; 
+   $typeshort=$_POST['newtype_typeshort'] ?? ''; 
+   $sortkey=(int) ($_POST['newtype_sortkey'] ?? 0);
+   if ($type && $typeshort) {
        $r=$db->query("INSERT INTO $table (id,type,typeshort,sortkey) 
-                      VALUES ($id,'$type','$typeshort',$sortkey)");
+                      VALUES ($id,".$db->qStr((string)$type).",".$db->qStr((string)$typeshort).",$sortkey)");
        if ($r) {
          echo update_opener_js ($db,$table);
          return ($id);

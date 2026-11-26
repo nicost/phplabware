@@ -1,4 +1,5 @@
 <?php
+$hownew=0;
 
 // we don't want Ethan to end up with another ordertable:
 $newtablename="Ordering";

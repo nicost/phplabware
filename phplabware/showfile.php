@@ -19,10 +19,8 @@
 require('./include.php');
 require('./includes/db_inc.php');
 
-$id=$_GET['id'];
-if (! is_numeric($_GET['id']))
-   $id = 0;
-$type=$_GET['type'];
+$id=(int)($_GET['id'] ?? 0);
+$type=$_GET['type'] ?? '';
 
 if (!$id) {
    echo "<html><h3>404. File not found.</h3></html>";
@@ -42,8 +40,11 @@ if (! (is_array($USER['settings']['fileids'] ?? null) && in_array($id,$USER['set
    $tablename=get_cell($db,'tableoftables','tablename','id',$tableid);
    $_GET['tablename']=$tablename;
    $tableinfo=new tableinfo($db);
-   if (!may_read($db,$tableinfo,$tableitemid,$USER))
-      echo "<html><h3>401. Forbidden.</h3></html>";
+   if (!may_read($db,$tableinfo,$tableitemid,$USER)) {
+      http_response_code(403);
+      echo "<html><h3>403. Forbidden.</h3></html>";
+      exit;
+   }
 }
 if ($type=='small' || $type=='big') {   // this is an image
    if ($type=='small')
@@ -70,7 +71,7 @@ else {  // and this is a file
    header("Content-Length: $filesize");
    header("Content-Description: File Transfer");
    //header("Content-Disposition-type: attachment");
-   header("Content-Disposition: inline; filename=\"$filename\"");
+   header("Content-Disposition: inline; filename=\"".str_replace(array('"',"\r","\n"),'',$filename)."\"");
    readfile("$filedir/$id"."_".$filename);   
 }
 ?>

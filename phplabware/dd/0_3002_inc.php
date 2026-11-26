@@ -1,4 +1,5 @@
 <?php
+$hownew=0;
 
 // Adds the table constructs
 

@@ -24,6 +24,40 @@ function db_escape($db, $s) {
 }
 
 /**
+ * True when $name can safely be used as a table or column name in SQL
+ */
+function is_valid_identifier ($name) {
+   return is_string($name) && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/',$name);
+}
+
+/**
+ * True when the request comes from this machine (the Host header can not be trusted for this)
+ */
+function is_local_request () {
+   return in_array($_SERVER['REMOTE_ADDR'] ?? '', array('127.0.0.1','::1'), true);
+}
+
+/**
+ * Settings that may not have been saved yet get an empty default.
+ * (tmpdir, tmpdirpsql, homeURL and direct_login are tested with isset() and get no default)
+ */
+function settings_defaults ($settings) {
+   if (!is_array($settings))
+      $settings=array();
+   $defaults=array('access'=>'','smallthumbsize'=>'','filedir'=>'','thumbnaildir'=>'','templatedir'=>'',
+      'templates'=>'','baseURL'=>'','protocols_file'=>'','pdfs_file'=>'','word2html'=>'','wvHtml_version'=>'',
+      'gs'=>'','convert'=>'','pdfget'=>'','dateformat'=>'','authmethod'=>'','checkpwd'=>'','secure_server'=>'');
+   return $settings + $defaults;
+}
+
+/**
+ * Plugin code is include()d: only allow existing files in the plugins directory
+ */
+function valid_plugin_path ($path) {
+   return is_string($path) && preg_match('#^plugins/[A-Za-z0-9_]+\.php$#',$path) && is_file($path);
+}
+
+/**
  *  class to get and store browser/OS info
  *
  */
@@ -252,22 +286,19 @@ function loginscreen ($message="<h3>Login to PhpLabWare</h3>") {
  * $var_string is a comma delimited list
  */
 function globalize_vars ($var_string, $type) {
-
-   if (!empty($var_string) && !empty($type) && is_array($type)) {
-      $var_name = strtok ($var_string, ',');
+   // every listed variable is defined afterwards (null when not in $type),
+   // a variable that already has a value is left alone
+   if (!is_array($type))
+      $type=array();
+   foreach (explode(',', (string)$var_string) as $var_name) {
+      $var_name=trim($var_name);
+      if ($var_name==='')
+         continue;
       global ${$var_name};
-      if ( (empty(${$var_name}) || !${$var_name}) && !empty($type[$var_name]))
+      if (!isset(${$var_name}))
+         ${$var_name}=null;
+      if (empty(${$var_name}) && array_key_exists($var_name, $type))
          ${$var_name} = $type[$var_name];
-      while ($var_name) {
-         $var_name = strtok (",");
-         global ${$var_name};
-         if (!${$var_name}) {
-            if (is_string ($var_name) && is_array($type) && 
-                  array_key_exists($var_name, $type) ) {
-               ${$var_name} = $type[$var_name];
-            }
-         }
-      }
    }
 }
 
@@ -278,9 +309,13 @@ function globalize_vars ($var_string, $type) {
  * Returns false if no or multiple rows have requested value 
  */
 function get_cell ($db, $table, $column, $column2, $value) {
-   $query="SELECT $column FROM $table WHERE $column2='$value'";
+   // nothing to look up (avoids queries like 'WHERE id=''')
+   if ($value===null || $value==='' || $value===false || !$table)
+      return false;
+   // $value often comes straight from the request: always escape it
+   $query="SELECT $column FROM $table WHERE $column2=".$db->qStr((string)$value);
    $result=$db->Execute($query);
-   if ($result) {
+   if ($result && !$result->EOF) {
       $out=$result->fields[0];
    }
    else {
@@ -300,8 +335,10 @@ function get_cell ($db, $table, $column, $column2, $value) {
  *
  */
 function get_person_link ($db,$id) {
-   $query="SELECT firstname,lastname,email FROM users WHERE id=$id";
+   $query="SELECT firstname,lastname,email FROM users WHERE id=".(int)$id;
    $r=$db->Execute($query);
+   if (!$r || $r->EOF)
+      return '';
    if ($r->fields["email"]) {
       $submitter="<a href='mailto:".$r->fields["email"]."'>";
       $submitter.= $r->fields["firstname"]." ".$r->fields["lastname"]."</a> ";
@@ -321,6 +358,7 @@ function navbar($permissions) {
    include ('./includes/defines_inc.php');
    global $db, $USER, $PHP_SELF, $_SESSION; 
    $mode="";
+   $linkmenu=$tablemenu=$systemmenu='';
    if (!empty($_SESSION['javascript_enabled']) && 
          !empty($USER['settings']['menustyle'])) 
       $mode='menu';
@@ -402,10 +440,14 @@ function navbar($permissions) {
       if ($permissions & $SUPER || ($permissions & $TABLECREATOR) ) {
          $systemmenu.="   <option value=''>-------</option>\n";
          $systemmenu.="   <option value='tablemanage.php$SID'>table design</option>\n";
-         $systemmenu.="   <option value='restoretable.php$SID'>import table</option>\n";
-         $systemmenu.="   <option value='dumptable.php$SID'>export table</option>\n";
+         // restoring runs uploaded php code and exporting ignores record permissions: superusers only
+         if ($permissions & $SUPER) {
+            $systemmenu.="   <option value='restoretable.php$SID'>import table</option>\n";
+            $systemmenu.="   <option value='dumptable.php$SID'>export table</option>\n";
+         }
          $systemmenu.="   <option value='import.php$SID'>import data</option>\n";
-         $systemmenu.="   <option value='dumpcontent.php$SID'>export data</option>\n";
+         if ($permissions & $SUPER)
+            $systemmenu.="   <option value='dumpcontent.php$SID'>export data</option>\n";
          $systemmenu.="   <option value=''>-------</option>\n";
       }
       if ($permissions & $SUPER) {
@@ -661,19 +703,20 @@ function printfooter($db=false,$USER=false) {
    include ('./includes/defines_inc.php');
    if ($db && $USER['settings']) {
       if ($USER['permissions2'] & $IP_SETTINGS) {
-         $ip=$_SERVER['REMOTE_ADDR'];
-         $ip=explode('.',$ip);
+         $ip=array_map('intval', array_pad(explode('.',$_SERVER['REMOTE_ADDR'] ?? ''),4,0));
+         $userid=(int)$USER['id'];
+         $settings=$db->qStr(serialize($USER['settings']));
          //$db->debug=true;
-         $r=$db->Execute("SELECT id FROM usersettings WHERE userid={$USER['id']} AND ip0={$ip[0]} AND ip1={$ip[1]} AND ip2={$ip[2]} AND ip3={$ip[3]}");
-         if (!$r->fields[0]) {
+         $r=$db->Execute("SELECT id FROM usersettings WHERE userid=$userid AND ip0={$ip[0]} AND ip1={$ip[1]} AND ip2={$ip[2]} AND ip3={$ip[3]}");
+         if (!$r || !$r->fields[0]) {
             $id=$db->GenID('usersettings_gen_id_seq');
-            $db->Execute("INSERT INTO usersettings (id,userid,ip0,ip1,ip2,ip3,settings) VALUES ($id,{$USER['id']},{$ip[0]},{$ip[1]},{$ip[2]},{$ip[3]}, '" . serialize($USER['settings']) . "') ");
+            $db->Execute("INSERT INTO usersettings (id,userid,ip0,ip1,ip2,ip3,settings) VALUES ($id,$userid,{$ip[0]},{$ip[1]},{$ip[2]},{$ip[3]}, $settings) ");
          } else {
-            $db->Execute("UPDATE usersettings SET settings = '".serialize($USER['settings']) ."'  WHERE id={$r->fields[0]}");
+            $db->Execute("UPDATE usersettings SET settings = $settings WHERE id=".(int)$r->fields[0]);
          }
       } else {
-         $db->Execute("UPDATE users SET settings='".serialize($USER["settings"])."'
-          WHERE id=".$USER['id']);
+         $db->Execute("UPDATE users SET settings=".$db->qStr(serialize($USER["settings"]))."
+          WHERE id=".(int)$USER['id']);
       }
    }
 }

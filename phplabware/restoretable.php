@@ -20,17 +20,20 @@ require ('./include.php');
 printheader($httptitle,false);
 navbar ($USER['permissions']);
 
-if (!$USER['permissions'] & $SUPER) {
+// the uploaded file is executed as PHP code: superusers only
+if (!($USER['permissions'] & $SUPER)) {
    echo "<h3 align='center'>Sorry, this page is not for you.</h3>\n";
    printfooter($db, $USER);
+   exit();
 }
 
-$filename=$_GET['filename'];
-if (!isset($filename)) {
-   if (strlen($_FILES['filename']['tmp_name']) > 0) {
-      $filename=$system_settings["tmpdir"]."/".'restore' . $_FILES['filename']['name'];
-      if (! move_uploaded_file($_FILES['filename']['tmp_name'],$filename))
-         echo "Failed to move file";
+// only a freshly uploaded file is accepted (never a path from the request)
+$filename=false;
+if (!empty($_FILES['filename']['tmp_name']) && is_uploaded_file($_FILES['filename']['tmp_name'])) {
+   $filename=$system_settings["tmpdir"]."/".'restore'.uniqid().'.php';
+   if (! move_uploaded_file($_FILES['filename']['tmp_name'],$filename)) {
+      echo "Failed to move file";
+      $filename=false;
    }
 }
 
@@ -60,6 +63,7 @@ if (@is_readable($filename)) {
       echo "<br><h3 align='center'>Created the table: <a href='general.php?tablename=$newtablename'><b>$newtablelabel</b></a></h3>.<br>\n";
    else
       echo "<br><h3 align='center'>This file does not appear to contain the necessary php code.  Please try again.</h3>.<br>\n";
+   @unlink($filename);
 }
 else {
    echo "Could not read the file '$filename'.<br>";

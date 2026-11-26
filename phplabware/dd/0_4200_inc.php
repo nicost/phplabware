@@ -1,4 +1,7 @@
 <?php
+// one-off maintenance script: it changes data without any authentication, so never run it over the web
+if (PHP_SAPI!=='cli')
+   exit("Run this script from the command line.\n");
 //include ('./include.php');
 include('includes/defines_inc.php');
 include('includes/functions_inc.php');
@@ -12,8 +15,9 @@ ini_set('max_execution_time','0');
 
 function clean_text_column($db, $table)
 {
+   $result=array('totalcounter'=>0,'delcounter'=>0);
    $r=$db->Execute("SELECT wordid,fileid,pagenr,recordid FROM $table ORDER BY pagenr");
-   while (!$r->EOF) {
+   while ($r && !$r->EOF) {
       $result['totalcounter']+=1;
       if ($result['totalcounter'] % 100 == 0 ) {
          echo $result['totalcounter']; 
@@ -22,7 +26,7 @@ function clean_text_column($db, $table)
       }
       $rdouble=$db->Execute("SELECT wordid,fileid,pagenr,recordid FROM $table WHERE wordid={$r->fields[0]} AND fileid={$r->fields[1]} AND recordid={$r->fields[3]} ORDER BY pagenr");
        $rdouble->MoveNext();
-       if ($rdouble->Numrows() > 1) {
+       if ($rdouble->RecordCount() > 1) {
           while (!$rdouble->EOF) {
              $db->Execute("DELETE FROM $table WHERE wordid={$rdouble->fields[0]} AND fileid={$rdouble->fields[1]} AND pagenr={$rdouble->fields[2]} AND recordid={$rdouble->fields[3]}");
              $result['delcounter']+=1;

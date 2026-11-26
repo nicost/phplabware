@@ -31,35 +31,43 @@ if (!($USER['permissions'] & $SUPER)) {
 }
 
 
+// helper: read one value posted as either a scalar or an indexed array
+function linkbar_post ($name, $index=null) {
+   $v=$_POST[$name] ?? '';
+   if ($index!==null)
+      $v=is_array($v) ? ($v[$index] ?? '') : '';
+   return is_array($v) ? '' : (string)$v;
+}
+
 foreach ($_POST as $key => $val) {
-  if ($key== 'linkdisplay'){
-      $linkch=$_POST['link_display'];
+   if ($key== 'linkdisplay'){
+      $linkch=(linkbar_post('link_display')=='1') ? '1' : '0';
       $r=$db->Execute("UPDATE tableoftables SET display = '$linkch' where tablename = 'linkbar'");
    }
-   if (substr($key, 0, 7) == 'addlink') {
-      $newlabel=$_POST['newlink_label'];
-      $newurl=$_POST['newlink_url'];
-      $newdis=$_POST['newlink_display'];
-      $newtarget=$_POST['newlink_target'];
-      $newsort=$_POST['newlink_sortkey'];
-      $linkbarid=$db->GenID('linkbar_id_seq');
-      $r=$db->Execute("Insert into linkbar(id,label,linkurl,sortkey,display,target) values('$linkbarid','$newlabel','$newurl','$newsort','$newdis','$newtarget')");
-   }
-   if (substr($key, 0, 7) == 'modlink') {
+   $index=null;
+   if (substr($key, 0, 7) == 'modlink' || substr($key, 0, 7) == 'dellink') {
       $modarray = explode('_', $key);
-      $newid=$_POST['link_id'][$modarray[1]];
-      $newlabel=$_POST['link_label'][$modarray[1]];
-      $newurl=$_POST['link_url'][$modarray[1]];
-      $newdis=$_POST['link_display'][$modarray[1]];
-      $newtarget=$_POST['link_target'][$modarray[1]];
-      $newsort=$_POST['link_sortkey'][$modarray[1]];
-      $r=$db->Execute("UPDATE  linkbar SET label = '$newlabel',linkurl='$newurl',sortkey='$newsort',display='$newdis',target='$newtarget' where id = '$newid'");
+      $index=(int)($modarray[1] ?? 0);
+   }
+   if (substr($key, 0, 7) == 'addlink' || substr($key, 0, 7) == 'modlink') {
+      $prefix = ($index===null) ? 'newlink_' : 'link_';
+      $newlabel=$db->qStr(linkbar_post($prefix.'label',$index));
+      $newurl=$db->qStr(linkbar_post($prefix.'url',$index));
+      $newdis=(linkbar_post($prefix.'display',$index)=='N') ? "'N'" : "'Y'";
+      $newtarget=(linkbar_post($prefix.'target',$index)=='N') ? "'N'" : "'S'";
+      $newsort=(int)linkbar_post($prefix.'sortkey',$index);
+      if ($index===null) {
+         $linkbarid=(int)$db->GenID('linkbar_id_seq');
+         $r=$db->Execute("Insert into linkbar(id,label,linkurl,sortkey,display,target) values($linkbarid,$newlabel,$newurl,$newsort,$newdis,$newtarget)");
+      } else {
+         $newid=(int)linkbar_post('link_id',$index);
+         $r=$db->Execute("UPDATE  linkbar SET label = $newlabel,linkurl=$newurl,sortkey=$newsort,display=$newdis,target=$newtarget where id = $newid");
+      }
    }
    if (substr($key, 0, 7) == 'dellink') {
-      $modarray = explode('_', $key);
-      $newid=$_POST['link_id'][$modarray[1]];
-      $newlabel=$_POST['link_label'][$modarray[1]];
-      $r=$db->Execute("Delete from linkbar where id='$newid' and label='$newlabel'");
+      $newid=(int)linkbar_post('link_id',$index);
+      $newlabel=$db->qStr(linkbar_post('link_label',$index));
+      $r=$db->Execute("Delete from linkbar where id=$newid and label=$newlabel");
    }     
 }
 

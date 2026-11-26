@@ -38,10 +38,10 @@ if (version_compare($adodb_version,$adodb_version_required,'<')) {
 $post_vars="access,action,authmethod,baseURL,homeURL,checkpwd,convert,dateformat,filedir,thumbnaildir,templatedir,gs,pwd,protocols_file,pdfs_file,pdfget,secure_server_new,direct_login_new,smallthumbsize,submit,tmpdir,tmpdirpsql,word2html";
 globalize_vars($post_vars, $_POST);
 
-if ($set_local) {
+// $setup_local is set in config_inc.php
+if (!empty($setup_local)) {
    // only allow connections from localhost
-   $host=getenv('HTTP_HOST');
-   if (! ($host=='localhost' ||$host=='127.0.0.1') ) {
+   if (!is_local_request()) {
       printheader("Phplabware setup.  Localhost only");
       echo "<table align='center' border=0><caption><h3>This script can only be reached from the localhost.</h3></caption></table>\n";
       printfooter();
@@ -113,7 +113,7 @@ if (!$version && $pwd) {
 
 // $version is known, so we have a working database and must now authenticate
 if ($version) {
-   $system_settings=unserialize(get_cell($db, "settings", "settings", "id", 1));
+   $system_settings=settings_defaults(unserialize((string)get_cell($db, "settings", "settings", "id", 1),['allowed_classes'=>false]));
    include ("./includes/auth_inc.php");
    allowonly($SUPER, $USER["permissions"]);
    printheader("Settings");
@@ -179,7 +179,8 @@ if ($version) {
          // add table words for indexing of uploaded files
          $db->Execute("CREATE TABLE words (id int PRIMARY KEY, word text)");
          $db->Execute("CREATE INDEX words_word_index ON words (word)");
-         $db->Execute("CREATE INDEX words_word_index ON words (word(10))");
+         if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+            $db->Execute("CREATE INDEX words_word_index ON words (word(10))");
       }
       if ($version<0.1002) {
          // add field indexed to table files
@@ -326,7 +327,7 @@ if ($version) {
       }
 
       // ghostscript
-      $gs=trim($gs);
+      $gs=trim((string)$gs);
       if (isset($gs) && @is_readable($gs)) {
          $system_settings["gs"]=$gs;
       }
@@ -337,7 +338,7 @@ if ($version) {
       }
 
       // Imagemagick convert
-      $convert=trim($convert);
+      $convert=trim((string)$convert);
       if (isset($convert) && @is_readable($convert)) {
          $system_settings["convert"]=$convert;
       }
@@ -390,7 +391,7 @@ if ($version) {
       $system_settings["pdfget"]=$pdfget;
       
       $settings_ser=serialize($system_settings);
-      $query="UPDATE settings SET settings='$settings_ser' WHERE id=1";
+      $query="UPDATE settings SET settings=".$db->qStr($settings_ser)." WHERE id=1";
       $result=$db->Execute($query);
       if ($result)
          echo "<h3 align='center'>Succesfully updated the database settings.</h3>\n";
@@ -449,65 +450,65 @@ if ($version) {
       $dir=substr($dir,0,strrpos($dir,"/")+1)."templates";
       $system_settings["templatedir"]=$dir;
    }
-   $templatedir=$system_settings["templatedir"];
+   $templatedir=($system_settings["templatedir"] ?? '');
    echo "<td><input type='text' $dirsizestring name='templatedir' value='$templatedir'></td></tr>\n";
 
    echo "<tr><td>Directory for <i>temporary</i> files. For security reasons, only the webdaemon should be able to read (and write) files here.  Usually, this is <b>not</b> the case for directory <i>/tmp</i>. </td>";
-   if (!$system_settings["tmpdir"]) 
+   if (empty($system_settings["tmpdir"])) 
       $system_settings["tmpdir"]="/tmp";
-   echo "<td><input type='text' name='tmpdir' value='".$system_settings["tmpdir"]."'></td></tr>\n";
+   echo "<td><input type='text' name='tmpdir' value='".($system_settings["tmpdir"] ?? '')."'></td></tr>\n";
    
    if (str_starts_with($db_type,"postgres")) {
       echo "<tr><td>Directory for exchange of files between the webdaemon and the postgres daemon.  Both should be able to read and write here. </td>";
-      if (!$system_settings["tmpdirpsql"]) 
+      if (empty($system_settings["tmpdirpsql"])) 
          $system_settings["tmpdirpsql"]="/tmp";
-      echo "<td><input type='text' $dirsizestring name='tmpdirpsql' value='".$system_settings["tmpdirpsql"]."'></td></tr>\n";
+      echo "<td><input type='text' $dirsizestring name='tmpdirpsql' value='".($system_settings["tmpdirpsql"] ?? '')."'></td></tr>\n";
    }
    
    echo "<tr><td>Server URL.</td>\n ";
-   if (!$system_settings["baseURL"]) {
+   if (!($system_settings["baseURL"] ?? '')) {
       $system_settings["baseURL"]="http://".getenv("SERVER_NAME");
    }
-   echo "<td><input type='text' $dirsizestring name='baseURL' value='".$system_settings["baseURL"]."'></td></tr>\n";
+   echo "<td><input type='text' $dirsizestring name='baseURL' value='".($system_settings["baseURL"] ?? '')."'></td></tr>\n";
       
    echo "<tr><td>URL to return to after logging out.\n ";
    echo "(Try: http://".getenv("SERVER_NAME").")</td>\n";
-   echo "<td><input type='text' $dirsizestring name='homeURL' value='".$system_settings["homeURL"]."'></td></tr>\n";
+   echo "<td><input type='text' $dirsizestring name='homeURL' value='".($system_settings["homeURL"] ?? '')."'></td></tr>\n";
 
    echo "<tr><td colspan='2' align='center'><i>Files with new additions</i>\n";
    echo "<br>Certain modules can write a file with information about the last added record.  You could show this information on a webpage.  If you don't use this, leave blank.</th></tr>\n";
    echo "<tr><td>New addition file for protocols.</td>\n ";
-   echo "<td><input type='text' $dirsizestring name='protocols_file' value='".$system_settings["protocols_file"]."'></td></tr>\n";
+   echo "<td><input type='text' $dirsizestring name='protocols_file' value='".($system_settings["protocols_file"] ?? '')."'></td></tr>\n";
    echo "<tr><td>New addition file for pdfs.</td>\n ";
-   echo "<td><input type='text' $dirsizestring name='pdfs_file' value='".$system_settings["pdfs_file"]."'></td></tr>\n";
+   echo "<td><input type='text' $dirsizestring name='pdfs_file' value='".($system_settings["pdfs_file"] ?? '')."'></td></tr>\n";
    
    echo "<tr><td colspan='2' align='center'><i>Helper Applications</i></th></tr>\n";
    echo "<tr><td>wvHtml (used to convert MSWord files into HTML):</td>\n";
-   if (!$system_settings["word2html"]) { 
-      $temp=shell_exec("which wvHtml");
+   if (empty($system_settings["word2html"])) { 
+      $temp=(string)shell_exec("which wvHtml");
       $tok=strtok($temp," ");
       if (!strtok(" "))
          $system_settings["word2html"]=$tok;
    }
-   echo "<td><input type='text' $dirsizestring name='word2html' value='".$system_settings["word2html"]."'></td></tr>\n";
+   echo "<td><input type='text' $dirsizestring name='word2html' value='".($system_settings["word2html"] ?? '')."'></td></tr>\n";
 
    echo "<tr><td>Ghostscript (gs, needed to index pdf files):</td>\n";
-   if (!$system_settings["gs"]) { 
-      $temp=shell_exec("which gs");
+   if (!($system_settings["gs"] ?? '')) { 
+      $temp=(string)shell_exec("which gs");
       $tok=strtok($temp," ");
       if (!strtok(" "))
          $system_settings["gs"]=$tok;
    }
-   echo "<td><input type='text' $dirsizestring name='gs' value='".$system_settings["gs"]."'></td></tr>\n";
+   echo "<td><input type='text' $dirsizestring name='gs' value='".($system_settings["gs"] ?? '')."'></td></tr>\n";
 
    echo "<tr><td>Imagemagick's convert (convert, needed for images):</td>\n";
-   if (!$system_settings["convert"]) { 
-      $temp=shell_exec("which convert");
+   if (!($system_settings["convert"] ?? '')) { 
+      $temp=(string)shell_exec("which convert");
       $tok=strtok($temp," ");
       if (!strtok(" "))
          $system_settings["convert"]=$tok;
    }
-   echo "<td><input type='text' $dirsizestring name='convert' value='".$system_settings["convert"]."'></td></tr>\n";
+   echo "<td><input type='text' $dirsizestring name='convert' value='".($system_settings["convert"] ?? '')."'></td></tr>\n";
 
 
    echo "<tr><td colspan='2' align='center'><i>Localization</i></th></tr>\n";
@@ -515,7 +516,7 @@ if ($version) {
    $query="SELECT dateformat,id FROM dateformats ORDER BY sortkey";
    $r=$db->Execute($query);
    echo "\n<td>";
-   echo $r->GetMenu2('dateformat',$system_settings['dateformat'],false);
+   echo $r->GetMenu2('dateformat',($system_settings['dateformat'] ?? ''),false);
    echo "</td></tr>\n";
 
    echo "<tr><td colspan='2' align='center'><i>Login Options</i></th></tr>\n";
@@ -523,7 +524,7 @@ if ($version) {
    echo "If so, passwords will be encrypted while in transit.\n";
    echo "Do <b>not</b> enter yes if you don't have a secure server.</td>\n";
    echo "<td>";
-   if ($system_settings['secure_server'])
+   if (!empty($system_settings['secure_server']))
       echo "Yes <input type='radio' name='secure_server_new' checked value='Yes'>
             &nbsp&nbsp No<input type='radio' name='secure_server_new' value='No'>
             \n";
@@ -536,7 +537,7 @@ if ($version) {
    echo "This is potentially less secure, but is useful for guest logins.\n";
    echo "You will also have to enable this feature for every user individually\n";
    echo "<td>";
-   if ($system_settings['direct_login'])
+   if (!empty($system_settings['direct_login']))
       echo "Yes <input type='radio' name='direct_login_new' checked value='Yes'>
             &nbsp&nbsp No<input type='radio' name='direct_login_new' value='No'>
             \n";
@@ -549,12 +550,12 @@ if ($version) {
    $query="SELECT method,id FROM authmethods";
    $r=$db->Execute($query);
    echo "\n<td>";
-   echo $r->GetMenu2('authmethod',$system_settings['authmethod'],false);
+   echo $r->GetMenu2('authmethod',($system_settings['authmethod'] ?? ''),false);
    echo "</td></tr>\n";
    echo "<tr><td>(When using PAM:) Location of check_pwd. ";
    echo "Please use this only in conjunction with the sudo command</td>\n";
    echo "<td>\n";
-   $checkpwd=$system_settings['checkpwd'];
+   $checkpwd=($system_settings['checkpwd'] ?? '');
    echo "<input type='text' name='checkpwd' value='$checkpwd'></td></tr>\n";
 
    echo "<tr><td colspan='2' align='center'><i>Pdfs</i></th></tr>\n";

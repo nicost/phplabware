@@ -46,7 +46,7 @@ if (!$db->Connect($db_host, $db_user, $db_pwd, $db_name)) {
 
 // read in the database settings
 $version=get_cell($db,'settings','version','id',1);
-$system_settings=unserialize(get_cell($db,'settings','settings','id',1));
+$system_settings=settings_defaults(unserialize((string)get_cell($db,'settings','settings','id',1),['allowed_classes'=>false]));
 // set up temp dir for adodb
 $ADODB_CACHE_DIR=$system_settings['tmpdir'];
 

@@ -20,14 +20,14 @@ require ('./include.php');
 printheader($httptitle,false);
 navbar ($USER['permissions']);
 
-if (!$USER['permissions'] & $SUPER) {
+if (!($USER['permissions'] & $SUPER)) {
    echo "<h3 align='center'>Sorry, this page is not for you.</h3>\n";
    printfooter($db, $USER);
    exit();
 }
 
 
-$tablename=$_GET['tablename'];
+$tablename=$_GET['tablename'] ?? '';
 $tableid=get_cell($db,'tableoftables','id','tablename',$tablename);
 if (!$tableid) {
    echo "<h3>This script will create a php file with code that will re-create the table you selected in phplabware.  Only the table structure, not its content will be re-created</h3>";
@@ -40,7 +40,7 @@ if (!$tableid) {
          $r->MoveNext();
       }
    }
-   printfooter($d, $USER);
+   printfooter($db, $USER);
    exit();
 }
 
@@ -85,9 +85,10 @@ while ($r && !$r->EOF) {
 }
 
 fwrite ($fp,'$newtableid=$db->GenID("tableoftables_gen_id_seq");'."\n");
-fwrite ($fp,'$newtablename='."\"$tablename\";\n");
-fwrite ($fp,'$newtablelabel='."\"$table_label\";\n");
-fwrite ($fp,'for ($i=0;$i<$hownew;$i++) {$newtablelabel.="new";}'."\n");
+// values are written as PHP literals (var_export) so that they can not inject code into the script
+fwrite ($fp,'$newtablename='.var_export((string)$tablename,true).";\n");
+fwrite ($fp,'$newtablelabel='.var_export((string)$table_label,true).";\n");
+fwrite ($fp,'$hownew=0;'."\n");
 fwrite ($fp, 'while (get_cell($db,"tableoftables","id","tablename",$newtablename)) {
    $newtablename.="n";
    $hownew++;
@@ -97,7 +98,7 @@ for ($i=0;$i<$hownew;$i++)
 $newtableshortname=substr($newtablename,0,3).$newtableid;
 $newtable_realname=$newtablename."_".$newtableid;
 $newtable_desc_name=$newtable_realname."_desc";
-$r=$db->Execute("INSERT INTO tableoftables (id,sortkey,tablename,shortname,display,permission,custom,real_tablename,table_desc_name,label,plugin_code) VALUES (\'$newtableid\',\'0\',\'$newtablename\',\'$newtableshortname\',\'Y\',\'Users\',NULL,\'$newtable_realname\',\'$newtable_desc_name\',\'$newtablelabel\',\''.$table_plugin.'\')");'."\n");
+$r=$db->Execute("INSERT INTO tableoftables (id,sortkey,tablename,shortname,display,permission,custom,real_tablename,table_desc_name,label,plugin_code) VALUES (\'$newtableid\',\'0\',\'$newtablename\',\'$newtableshortname\',\'Y\',\'Users\',NULL,\'$newtable_realname\',\'$newtable_desc_name\',".$db->qStr($newtablelabel).",".$db->qStr('.var_export((string)$table_plugin,true).').")");'."\n");
 
 fwrite ($fp, '$rg=$db->Execute ("SELECT id FROM groups");
 while (!$rg->EOF) {
@@ -147,7 +148,7 @@ while ($s && !$s->EOF) {
       if (!$value)
          fwrite ($fp,",NULL");
       else
-         fwrite ($fp,",'$value'");
+         fwrite ($fp,',".$db->qStr('.var_export((string)$value,true).')."');
    }
    fwrite ($fp,')");
       ');
@@ -216,7 +217,7 @@ fwrite ($fp,"         $fieldname $fieldtype $extra");
 $s->MoveNext();
 */
 while ($s && !$s->EOF) {
-   unset ($extra);
+   $extra='';
    $fieldname=$s->fields[2];
    $fieldtype=$s->fields[6];
    if (substr ($fieldtype,0,3)=='int')

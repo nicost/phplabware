@@ -5,7 +5,7 @@
 $newtableid=$db->GenID("tableoftables_gen_id_seq");
 $newtablename='ipnumbers';
 $newtablelabel="IP";
-unset($hownew);
+$hownew=0;
 while (get_cell($db,"tableoftables","id","tablename",$newtablename)) {
    $newtablename.="n";
    $hownew++;

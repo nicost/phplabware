@@ -1,4 +1,5 @@
 <?php
+$failed=false;
 
 
 // updates table antibodies and removes settings from tableoftables
@@ -6,7 +7,7 @@
 $newtableid=$db->GenID("tableoftables_gen_id_seq");
 $newtablename='ab';
 $newtablelabel="antibodies";
-unset($hownew);
+$hownew=0;
 while (get_cell($db,"tableoftables","id","tablename",$newtablename)) {
    $newtablename.="n";
    $hownew++;
@@ -160,7 +161,7 @@ if ($r) {
 
 
    // copy data from 'old' protocol table to the new one
-   unset($counter);
+   $counter=0;
    $tablesfk=get_cell($db,"tableoftables","id","real_tablename","antibodies");
    $rcb=$db->Execute("SELECT * FROM antibodies");
    while (!$rcb->EOF && $rcb) {
@@ -204,7 +205,7 @@ if ($r) {
    else {
       // delete the old tables
       $rnt=$db->Execute("SELECT * FROM $newtable_realname");
-      if ($rnt->Numrows==$rcb->Numrows) {
+      if ($rnt->RecordCount()==$rcb->RecordCount()) {
          $db->Execute("DROP TABLE antibodies");
          $db->Execute("DROP TABLE antibodies_id_seq");
          $db->Execute("DROP SEQUENCE antibodies_id_seq");

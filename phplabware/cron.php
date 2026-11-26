@@ -32,12 +32,13 @@ function doindexfile ($db,$filetext,$fileid,$indextable,$recordid,$pagenr)
    $thetext=preg_split("/[ ,.:;\"'\n]/",$filetext);
    foreach ($thetext as $word) {
       if (strlen($word)>2) {
-         $r=$db->Execute("SELECT id FROM words WHERE word='$word'");
-         $wordid=$r->fields[0];
+         $r=$db->Execute("SELECT id FROM words WHERE word=".$db->qStr($word));
+         $wordid=($r && !$r->EOF) ? $r->fields[0] : false;
          if (!$wordid) {
             $wordid=$db->GenID('word_seq');
-            $db->Execute("INSERT INTO words VALUES ($wordid,'$word')");
+            $db->Execute("INSERT INTO words VALUES ($wordid,".$db->qStr($word).")");
          }
+         $wordid=(int)$wordid;
          // only add this entry if we did not have it before
          // we are not keeping track any more on which page this word occurred, only the first one
          $r=$db->Execute("SELECT wordid FROM $indextable WHERE wordid=$wordid AND fileid=$fileid AND recordid=$recordid");
@@ -60,8 +61,8 @@ function doindexfile ($db,$filetext,$fileid,$indextable,$recordid,$pagenr)
 // we keep track of the time it takes to do the indexing
 $starttime=microtime();
 
-$host=getenv('HTTP_HOST');
-if (! ($host=='localhost' || $host=='127.0.0.1') ) {
+// run from the command line (cron) or from this machine only
+if (PHP_SAPI!=='cli' && !is_local_request()) {
    echo "This script should only be called by the CRON daemon.";
    exit ();
 }
@@ -74,13 +75,17 @@ if (!@is_readable($gs))
 // find unindexed files with mime types we can work with
 $rfiles=$db->Execute("SELECT id,filename,tablesfk,ftableid,mime,ftablecolumnid FROM files WHERE indexed IS NULL AND (mime LIKE '%text%' OR mime LIKE '%pdf%')");
 
+$textfilecounter=0;
+$pdffilecounter=0;
 while ($rfiles && !($rfiles->EOF)) {
+   // the text of this file only (it used to accumulate over all files)
+   $filetext='';
 
    // find out to which table we are going to write the index 
-   $rdesc=$db->Execute("SELECT table_desc_name FROM tableoftables WHERE id=".$rfiles->fields['tablesfk']);
-   if($rdesc->fields['table_desc_name']) {
-      $rindextable=$db->Execute("SELECT associated_table FROM ".$rdesc->fields['table_desc_name']." WHERE id=".$rfiles->fields['ftablecolumnid']);
-      if ($rindextable->fields['associated_table']) {
+   $rdesc=$db->Execute("SELECT table_desc_name FROM tableoftables WHERE id=".(int)$rfiles->fields['tablesfk']);
+   if($rdesc && !$rdesc->EOF && $rdesc->fields['table_desc_name']) {
+      $rindextable=$db->Execute("SELECT associated_table FROM ".$rdesc->fields['table_desc_name']." WHERE id=".(int)$rfiles->fields['ftablecolumnid']);
+      if ($rindextable && !$rindextable->EOF && $rindextable->fields['associated_table']) {
          // add the filename to the text so that it will be indexed too
          $filepath=file_path($db,$rfiles->fields['id']);
          $filename=$rfiles->fields['filename'];
@@ -106,7 +111,7 @@ while ($rfiles && !($rfiles->EOF)) {
             //we have gs kick up an error after it opens
             //the file and sees how many pages there are
 
-            $numpages = shell_exec("$gs -dNODISPLAY \"$filepath\" -c quit");
+            $numpages = shell_exec("$gs -dNODISPLAY ".escapeshellarg($filepath)." -c quit");
             $pos1 = strpos($numpages,'through');
             $numpages = substr($numpages,$pos1);
             $pos2 = strpos($numpages,".");
@@ -114,7 +119,7 @@ while ($rfiles && !($rfiles->EOF)) {
 
             for ($page=1;$page<=$numpages;$page++) {
                //gs the page and return as a string
-               $tempstring=shell_exec("$gs -q -dNODISPLAY -dNOBIND -dWRITESYSTEMDICT -dSIMPLE -dFirstPage=$page -dLastPage=$page -c save -f ps2ascii.ps \"$filepath\" -c quit"); 
+               $tempstring=shell_exec("$gs -q -dNODISPLAY -dNOBIND -dWRITESYSTEMDICT -dSIMPLE -dFirstPage=$page -dLastPage=$page -c save -f ps2ascii.ps ".escapeshellarg($filepath)." -c quit"); 
               //strip out all the trash from the string
               //$tempstring = string_clean($tempstring,$preventIndex,$keepIndex);
                $filetext=strtolower($tempstring)."\n".$filename;
@@ -148,8 +153,8 @@ echo "Indexed $textfilecounter text files and $pdffilecounter pdf files in $ptim
 if ($_GET['tablename'] ?? null) {
    $tableinfo=new tableinfo($db);
    $plugin_code=get_cell($db,'tableoftables','plugin_code','id',$tableinfo->id);
-   if ($plugin_code) {
-      @include($plugin_code);
+   if ($plugin_code && valid_plugin_path($plugin_code)) {
+      include($plugin_code);
       // and execute the cron plugin
       if (function_exists('plugin_cron'))
          plugin_cron($db,$tableinfo);

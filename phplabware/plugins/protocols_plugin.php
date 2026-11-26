@@ -31,7 +31,7 @@ function plugin_add ($db,$tableid,$id)
 
    if (!$system_settings["protocols_file"])
       return false;
-   $r=$db->Execute("SELECT ownerid,title,type1,type2 FROM $real_tablename WHERE id=$id");
+   $r=$db->Execute("SELECT ownerid,title,type1,type2 FROM $real_tablename WHERE id=".(int)$id);
    $fid=fopen($system_settings["protocols_file"],"w");
    if ($fid) {
       $link= $system_settings["baseURL"].getenv("SCRIPT_NAME")."?tablename=$tablename&showid=$id";
@@ -64,14 +64,14 @@ function plugin_check_data($db,&$fieldvalues,$table_desc,$modify=false)
    $lastname=$fieldvalues["lastname"];
    if ($firstname || $lastname) {
       // check if this entry exists already
-      $r=$db->Execute("SELECT id FROM $authortable WHERE type='$firstname' AND typeshort='$lastname'");
+      $r=$db->Execute("SELECT id FROM $authortable WHERE type=".$db->qStr((string)$firstname)." AND typeshort=".$db->qStr((string)$lastname));
       if ($r && !$r->EOF) {
          $fieldvalues["type2"]=$r->fields["id"];
          return true;
       }
       $id=$db->GenID($authortable."_id_seq");
-      $db->Execute("INSERT INTO $authortable (id,type,typeshort) VALUES ('$id','".
-           $fieldvalues["firstname"]."','".$fieldvalues["lastname"]."')");
+      $db->Execute("INSERT INTO $authortable (id,type,typeshort) VALUES (".(int)$id.",".
+           $db->qStr((string)$firstname).",".$db->qStr((string)$lastname).")");
       $fieldvalues["type2"]=$id;
    }
    return true;

@@ -33,10 +33,16 @@ if (!$tableinfo->id) {
 }
 
 $reportid=(int)$_GET['reportid'];
-$recordid=(int)$_GET['recordid'];
-$tableview=$_GET['tableview'];
+$recordid=(int)($_GET['recordid'] ?? 0);
+$tableview=$_GET['tableview'] ?? false;
+$reportoutput=$USER['settings']['reportoutput'] ?? 1;
+$viewid=false;
+$search=null;
+$sortstring=null;
+$template=$header=$footer='';
+$footerset=false;
 // determine which fields are going to be seen:
-if ( is_numeric($_GET['viewid']) )
+if ( is_numeric($_GET['viewid'] ?? null) )
    $viewid=$_GET['viewid'];
 if ($viewid) {
    $Fieldscomma=viewlist($db,$tableinfo,$viewid);
@@ -69,7 +75,7 @@ if ($reportid>0) {
          $line=fgets($tp);
          if (stristr($line,"<!--fields-->")) {
             $header=$template;
-            unset($template);
+            $template='';
          }
          elseif (stristr($line,"<!--/fields-->")) {
             $footerset=true;
@@ -92,7 +98,7 @@ if ($reportid>0) {
 }
 
 // if we want to output to a file, send the appropriate headers now
-if ($USER['settings']['reportoutput']==2) {
+if ($reportoutput==2) {
    header('Accept-Ranges: bytes');
    header('Connection: close');
    header("Content-Type: text/html");
@@ -103,7 +109,7 @@ if ($USER['settings']['reportoutput']==2) {
 }
 
 // displays multiple records in a report (last search statement)
-if ($_GET['tableview']) {
+if ($tableview) {
    // figure out the current query:
    $queryname=$tableinfo->short.'_query';
    if (isset($_SESSION[$queryname])) {
@@ -124,22 +130,22 @@ if ($_GET['tableview']) {
          echo "<phplabware_base>\n";
       } elseif ($reportid==-2) { // tab headers
          $Allfields=getvalues($db,$tableinfo,$fields_table);
-         echo make_sheet ($db,$Allfields,$tableinfo,$USER['settings']['reportoutput'],$Fieldscomma, "\t", true);
+         echo make_sheet ($db,$Allfields,$tableinfo,$reportoutput,$Fieldscomma, "\t", true);
       } elseif ($reportid==-3) { // comma headers
          $Allfields=getvalues($db,$tableinfo,$fields_table);
-         echo make_sheet ($db,$Allfields,$tableinfo,$USER['settings']['reportoutput'],$Fieldscomma,',', true);
+         echo make_sheet ($db,$Allfields,$tableinfo,$reportoutput,$Fieldscomma,',', true);
       }
       $counter=1;
       while ($r && !$r->EOF) {
          $Allfields=getvalues($db,$tableinfo,$fields_table,'id',$r->fields['id']);
          if ($reportid>0) {
-            echo make_report($db,$template,$Allfields,$tableinfo,$USER['settings']['reportoutput'],$counter);
+            echo make_report($db,$template,$Allfields,$tableinfo,$reportoutput,$counter);
          } elseif ($reportid==-1) {
             echo make_xml ($db,$Allfields,$tableinfo);
          } elseif ($reportid==-2) {
-            echo make_sheet ($db,$Allfields,$tableinfo,$USER['settings']['reportoutput'],$Fieldscomma, "\t", false);
+            echo make_sheet ($db,$Allfields,$tableinfo,$reportoutput,$Fieldscomma, "\t", false);
          } elseif ($reportid==-3) {
-            echo make_sheet ($db,$Allfields,$tableinfo,$USER['settings']['reportoutput'],$Fieldscomma,',', false);
+            echo make_sheet ($db,$Allfields,$tableinfo,$reportoutput,$Fieldscomma,',', false);
          }
          $r->MoveNext();
          $counter++;

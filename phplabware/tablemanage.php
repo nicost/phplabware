@@ -21,8 +21,9 @@ require('./includes/general_inc.php');
 require('./includes/tablemanage_inc.php');
 include ('./includes/defines_inc.php');
 
-$editfield=$_GET['editfield'];
-$editreport=$_GET['editreport'];
+$string='';
+$editfield=$_GET['editfield'] ?? '';
+$editreport=$_GET['editreport'] ?? '';
 $post_vars="newtable_name,newtable_label,newtable_sortkey,newtable_plugincode,addtable,table_id,table_name,table_display,addcol_name,addcol_label,addcol_sort,addcol_dtable,addcol_drecord,addcol_required,addcol_modifiable,addcol_datatype";
 globalize_vars($post_vars, $_POST);
 
@@ -106,7 +107,7 @@ foreach ($_POST as $key => $val) {
    }
    elseif (substr($key, 0, 9) == "modcolumn") {  
       $modarray = explode("_", $key);
-      mod_columnECG($db,$sort,$modarray[1]);
+      mod_columnECG($db,null,$modarray[1]);
       break;
    }   	
    elseif (substr($key, 0, 9) == 'delcolumn') { 
@@ -160,7 +161,7 @@ if ($editfield)	{
    $nomodifiable=array('ownerid','date','lastmodby','lastmoddate');
    navbar($USER["permissions"]);
 
-   $r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename='$editfield'");
+   $r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename=".$db->qStr((string)$editfield));
    $id=$r->fields['id'];
    $currdesc=$r->fields['table_desc_name'];
    $tablelabel=$r->fields['label'];
@@ -227,9 +228,10 @@ if ($editfield)	{
       $link_first = $r->fields['link_first'];
       $link_last = $r->fields['link_last'];
       $sort = $r->fields['sortkey'];
-      unset ($ass_table);
-      unset($ass_column);
-      if ($r->fields['associated_table']) {
+      $ass_table=false;
+      $ass_column=false;
+      // only links to other tables store a table id here (pulldowns and files store a table name)
+      if (is_numeric($r->fields['associated_table'])) {
          $ass_table=get_cell($db,'tableoftables','tablename','id',$r->fields['associated_table']);
          $ass_desc_table=get_cell($db,"tableoftables","table_desc_name","id",$r->fields["associated_table"]);
          $ass_column=get_cell($db,$ass_desc_table,"label","id",$r->fields["associated_column"]);
@@ -316,7 +318,7 @@ if ($editfield)	{
 
    	  echo "<td align='center'>";
         // the "modify button is only needed when javascript does not work
-        if (! $_SESSION['javascript_enabled']) {
+        if (empty($_SESSION['javascript_enabled'])) {
            echo $modstring;
         }
         echo $alinkstring;
@@ -345,7 +347,7 @@ elseif ($editreport)	{
    navbar($USER["permissions"]);
    echo $tplmessage;
 
-   $r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename='$editreport'");
+   $r=$db->Execute("SELECT id,table_desc_name,label FROM tableoftables WHERE tablename=".$db->qStr((string)$editreport));
    $tableid=$r->fields["id"];
    $tablelabel=$r->fields["label"];
    echo "<h3 align='center'>$string</h3>";
@@ -375,7 +377,7 @@ elseif ($editreport)	{
    echo "<td align='center'><input type='submit' name='addreport' value='Add'></td></tr>\n\n";
 
    // Loop through existing templates
-   $rp=$db->Execute("SELECT id,label,sortkey,filesize FROM reports WHERE tableid='$tableid' ORDER BY sortkey");
+   $rp=$db->Execute("SELECT id,label,sortkey,filesize FROM reports WHERE tableid=".(int)$tableid." ORDER BY sortkey");
    $rownr=0;
    while ($rp && !$rp->EOF) {
       $id=$rp->fields["id"];
@@ -436,7 +438,7 @@ echo "<td><input type='text' name='newtable_plugincode' value=''></td>\n";
 echo "<td align='center'><input type='submit' name='addtable' value='New'></td>\n";
 echo "<td></td>\n<td></td>\n</tr>\n";
  
-$query = "SELECT id,tablename,label,display,sortkey,plugin_code FROM tableoftables where display='Y' or display='N' ORDER BY sortkey";
+$query = "SELECT id,tablename,label,display,sortkey,plugin_code,custom FROM tableoftables where display='Y' or display='N' ORDER BY sortkey";
 $r=$db->Execute($query);
 
 // query for group select boxes
@@ -452,6 +454,8 @@ while (!($r->EOF) && $r) {
    $Display = $r->fields["display"];
    $sortkey = $r->fields["sortkey"];
    $plugincode=$r->fields["plugin_code"];
+   // internal tables (like the linkbar) have no columns to edit
+   $Custom=(string)$r->fields["custom"];
    
    // print start of row of selected group
    if ($rownr % 2) 
@@ -467,7 +471,7 @@ while (!($r->EOF) && $r) {
       echo "<td><input type='radio' checked value='Y' name='table_display[$rownr]'>yes<input type='radio' value='N' name='table_display[$rownr]'>no</td>\n";
    else
       echo "<td><input type='radio' value='Y' name='table_display[$rownr]'>yes<input type='radio' checked value='N' name='table_display[$rownr]'>no</td>\n";
-   $rgs=$db->Execute("SELECT groupid FROM groupxtable_display WHERE tableid='$id'");
+   $rgs=$db->Execute("SELECT groupid FROM groupxtable_display WHERE tableid=".(int)$id);
    while ($rgs && !$rgs->EOF) {
       $groups_table[]=$rgs->fields["groupid"];
       $rgs->MoveNext();

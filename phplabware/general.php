@@ -83,8 +83,8 @@ if ( isset ($_GET['reportoutput']) && is_numeric($_GET['reportoutput']) ) {
 
 // load plugin php code if it has been defined 
 $plugin_code=get_cell($db,'tableoftables','plugin_code','id',$tableinfo->id);
-if ($plugin_code)
-   @include($plugin_code);
+if ($plugin_code && valid_plugin_path($plugin_code))
+   include($plugin_code);
 
 // register variables
 $get_vars='tablename,md,showid,edit_type,add,jsnewwindow,modify,search,searchj,serialsortdirarray';
@@ -116,6 +116,15 @@ reset($_GET);
 
 $post_vars = 'add,md,edit_type,showid,submit,search,searchj,serialsortdirarray';
 globalize_vars($post_vars, $_POST);
+
+// validate request variables that end up in SQL
+$showid=(int)($showid ?? 0);
+if (!empty($edit_type)) {
+   // edit_type is a table name: it must be one of the pulldown tables of this table
+   $r_et=$db->Execute("SELECT id FROM {$tableinfo->desname} WHERE associated_table=".$db->qStr((string)$edit_type));
+   if (!is_valid_identifier($edit_type) || !$r_et || $r_et->EOF)
+      $edit_type=false;
+}
 // hack
 if (isset($_POST['subm'])) {
    $submit=$_POST['subm'];
@@ -207,6 +216,7 @@ foreach ($_POST as $key => $val) {
       printheader($httptitle.' - Modify record ');
       navbar($USER['permissions']);
       $modarray = explode('_', $key);
+      $modarray[1]=(int)($modarray[1] ?? 0);
       $r=$db->Execute("SELECT $tableinfo->fields FROM ".$tableinfo->realname." WHERE id=$modarray[1]"); 
       add_g_form($db,$tableinfo,$_POST,$modarray[1],$USER,$PHP_SELF,$system_settings);
       printfooter();
@@ -214,6 +224,7 @@ foreach ($_POST as $key => $val) {
    }
    if (substr($key, 0, 3) == 'chg') {
       $chgarray = explode('_', $key);
+      $chgarray[1]=(int)($chgarray[1] ?? 0);
       if ($val=='Change') {
          // The extra fields are needed to keep the access permissions right
          $Fieldsarray=explode(',',$Fieldscomma.',grr,grw,evr,evw');
@@ -242,6 +253,7 @@ foreach ($_POST as $key => $val) {
       printheader($httptitle);
       navbar($USER['permissions']);
       $modarray = explode('_', $key);
+      $modarray[1]=(int)($modarray[1] ?? 0);
       $filename=delete_file($db,$modarray[1],$USER);
       $id=$_POST['id'];
       if ($filename)
@@ -253,10 +265,11 @@ foreach ($_POST as $key => $val) {
       exit();
    }
    // show the record only when javascript is not active
-   if (substr($key, 0, 4) == 'view' && !$_SESSION['javascript_enabled']) {
+   if (substr($key, 0, 4) == 'view' && empty($_SESSION['javascript_enabled'])) {
       printheader($httptitle);
       navbar($USER['permissions']);
       $modarray = explode('_', $key);
+      $modarray[1]=(int)($modarray[1] ?? 0);
       if (function_exists('plugin_show'))
          plugin_show($db,$tableinfo,$showid,$USER,$system_settings,false);
       else
@@ -266,17 +279,19 @@ foreach ($_POST as $key => $val) {
    }
 
 // Add/modify/delete pulldown menu items 
-   if (substr($key, 0, 7) == 'addtype' && ($USER['permissions'] & $LAYOUT)) {
+   if (substr($key, 0, 7) == 'addtype' && $edit_type && ($USER['permissions'] & $LAYOUT)) {
       printheader($httptitle,'','./includes/js/tablemanage.js');
       $modarray = explode('_', $key);
+      $modarray[1]=(int)($modarray[1] ?? 0);
       include('./includes/type_inc.php');
       add_type($db,$edit_type);
       show_type($db,$edit_type,'',$tableinfo->name);	
       printfooter();
       exit();
    }
-   if (substr($key, 0, 6) == 'mdtype' && ($USER['permissions'] & $LAYOUT)) {
+   if (substr($key, 0, 6) == 'mdtype' && $edit_type && ($USER['permissions'] & $LAYOUT)) {
       $modarray = explode("_", $key);
+      $modarray[1]=(int)($modarray[1] ?? 0);
       include('./includes/type_inc.php');
       // Ajax-based request do not need much in terms of an answer:
       if ($_POST['jsrequest']) {
@@ -289,9 +304,10 @@ foreach ($_POST as $key => $val) {
       }
       exit();
    }
-   if (substr($key, 0, 6) == 'dltype' && ($USER['permissions'] & $LAYOUT)) {
+   if (substr($key, 0, 6) == 'dltype' && $edit_type && ($USER['permissions'] & $LAYOUT)) {
       printheader($httptitle,"",'./includes/js/tablemanage.js');
       $modarray = explode('_', $key);
+      $modarray[1]=(int)($modarray[1] ?? 0);
       include('./includes/type_inc.php');
       del_type($db,$edit_type,$modarray[1],$tableinfo);
       show_type($db,$edit_type,"",$tableinfo->name);
@@ -332,7 +348,7 @@ if ($showid && !$jsnewwindow) {
 
 // when the 'Add' button has been chosen: 
 if ($add && $md!='edit') {
-   add_g_form($db,$tableinfo,$field_values,0,$USER,$PHP_SELF,$system_settings);
+   add_g_form($db,$tableinfo,array(),0,$USER,$PHP_SELF,$system_settings);
 } else {
    // in edit mode, create a new record filled with default values
    if ($md=='edit' && $add) {
@@ -406,8 +422,8 @@ if ($add && $md!='edit') {
          }
          // upload files and images
          $rc=$db->Execute("SELECT id,columnname,datatype,thumb_x_size FROM $tableinfo->desname WHERE datatype='file' OR datatype='image'");
-         while (!$rc->EOF) {
-            if ($_FILES[$rc->fields['columnname']]['name'][0]) {
+         while ($rc && !$rc->EOF) {
+            if (!empty($_FILES[$rc->fields['columnname']]['name'][0])) {
                // delete all existing files
                //delete_column_file ($db,$tableinfo->id,$rc->fields['id'],$_POST['id'],$USER);
                // store the file uploaded by the user
@@ -448,7 +464,7 @@ if ($add && $md!='edit') {
 
    if ($search=='Show All') {
       // unset all the search and sort parameters
-      $num_p_r=$_GET['num_p_r'];
+      $num_p_r=$_GET['num_p_r'] ?? null;
       $_GET=array();
       ${$pagename}=1;
       unset ($_SESSION[$queryname]);
@@ -475,7 +491,9 @@ if ($add && $md!='edit') {
  
    // sort stuff
    if (!empty($serialsortdirarray))
-      $sortdirarray=unserialize(stripslashes($serialsortdirarray));
+      $sortdirarray=decode_sortdirarray($serialsortdirarray);
+   else
+      $sortdirarray=array();
    if (empty($sortup))
       $sortup=false;
    if (empty($sortdown))
@@ -498,12 +516,12 @@ if ($add && $md!='edit') {
 
    // store sortdirarry in _SESSION using the appropriate table designation
    // need to do this after make_search_SQL
-   $_SESSION[$fieldvarsname]['serialsortdirarray']=serialize($sortdirarray);
+   $_SESSION[$fieldvarsname]['serialsortdirarray']=encode_sortdirarray($sortdirarray);
 
    // when search fails we'll revert to Show All after showing an error message
    if (!$r) {
       echo "<h3 align='center'>The server encountered an error executing your search.  Showing all records instead.</h3><br>\n";
-      $num_p_r=$_GET['num_p_r'];
+      $num_p_r=$_GET['num_p_r'] ?? null;
       unset ($_GET);
       ${$pagename}=1;
       unset (${$queryname});
@@ -650,7 +668,7 @@ if ($add && $md!='edit') {
    echo "</tr>\n\n";
 
    if ($sortdirarray)
-      echo "<input type='hidden' name='serialsortdirarray' value='".serialize($sortdirarray)."'>\n";
+      echo "<input type='hidden' name='serialsortdirarray' value='".htmlspecialchars(encode_sortdirarray($sortdirarray),ENT_QUOTES)."'>\n";
    echo "<tr>\n";
 
    foreach($Allfields as $nowfield)  {

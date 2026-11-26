@@ -52,6 +52,7 @@ function plugin_getvalues($db,&$allfields,$id)
 {
    if (!$id)
       return false;
+   $ipoffset=$onlineoffset=null;
    for ($i=0; $i<sizeof($allfields); $i++) {
       if (!is_array($allfields[$i])) continue;
       if ($allfields[$i]["name"]=="mipnumber") {
@@ -63,14 +64,17 @@ function plugin_getvalues($db,&$allfields,$id)
       }
    }
    $resultcode=true;
-   $ipnumber=$allfields[$ipoffset]["values"];
-   if ($ipnumber) 
-       $result=exec("ping -c 1 -i 0.2 -w 1 $ipnumber",$dummy,$resultcode);
+   $ipnumber=($ipoffset!==null) ? ($allfields[$ipoffset]["values"] ?? '') : '';
+   // the value is user data and goes to the shell: only ping real IP addresses
+   if ($ipnumber && filter_var($ipnumber, FILTER_VALIDATE_IP)) 
+       $result=exec("ping -c 1 -i 0.2 -w 1 ".escapeshellarg($ipnumber),$dummy,$resultcode);
    
-   if (!$resultcode)
-      $allfields[$onlineoffset]["text"]="<b>Online</b>";
-   else
-      $allfields[$onlineoffset]["text"]="Offline";
+   if ($onlineoffset!==null) {
+      if (!$resultcode)
+         $allfields[$onlineoffset]["text"]="<b>Online</b>";
+      else
+         $allfields[$onlineoffset]["text"]="Offline";
+   }
 }
 
 ?>

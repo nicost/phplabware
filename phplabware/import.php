@@ -23,6 +23,9 @@ include ('./includes/defines_inc.php');
 
 $post_vars='delimiter,delimiter_type,quote,quote_type,tableid,nrfields,pkey,pkeypolicy,skipfirstline,tmpfile,ownerid,localfile';
 globalize_vars($post_vars, $_POST);
+// tmpfile is used in file paths (read and unlink): never allow directory parts
+if (!empty($tmpfile))
+   $tmpfile=basename(str_replace('\\','/',(string)$tmpfile));
 $get_vars='tableid';
 globalize_vars($get_vars, $_GET);
 
@@ -37,9 +40,10 @@ if (!($permissions & $SUPER)) {
  * Make sure  this user is allowed to work with the desired table
  */
 if (isset($tableid)) {
+   $tableid=(int)$tableid;
    $query = "SELECT label,id FROM tableoftables LEFT JOIN groupxtable_display on tableoftables.id=groupxtable_display.tableid where display='Y' AND permission='Users' AND tableoftables.id=$tableid AND (groupid={$USER['group_array'][0]} ";
    for ($i=1;$i<sizeof($USER['group_array']);$i++) { 
-      $query.="OR groupid='".$USER['group_array'][$i]."' ";
+      $query.="OR groupid=".(int)$USER['group_array'][$i]." ";
    }
    $query.=')';
    $r=$db->Execute($query);
@@ -68,6 +72,9 @@ if (!isset($USERAS)) {
  * Print header and do further checks on permissions
  */
 $httptitle.=' Import data';
+$jsfile=false;
+$string='';
+$error_string='';
 printheader($httptitle,false,$jsfile);
 $tmpdir=$system_settings['tmpdir'];
 
@@ -128,25 +135,22 @@ function import_file ($db,$tableid,$id,$columnid,$columnname,$tmpfileid,$system_
       echo "<h3><i>Filedir</i> was not set.  The file was not uploaded. Please contact your system administrator</h3>";
       return false;
    }
+   $tmpfileid=(int)$tmpfileid;
    $r=$db->Execute("SELECT name,mime,type FROM tmpfiles WHERE id=$tmpfileid");
-   if (!$r->fields[0])
+   if (!$r || !$r->fields[0])
       return false;
    if (!$fileid=$db->GenID("files_id_seq"))
       return false;
-   $originalname=$r->fields['name'];
-   $mime=$r->fields['type'];
-   $filestype=$r->fields['type'];
+   // the name comes from the imported data: never allow directory parts
+   $originalname=basename(str_replace('\\','/',(string)$r->fields['name']));
+   $mime=(string)$r->fields['type'];
+   $filestype=(string)$r->fields['type'];
    $filesdir=$system_settings['tmpdir'].'/phplabwaredump/files/';
    $tmplocation=$filesdir.$tmpfileid.'_'.$originalname;
-   $size=filesize($tmplocation);
-   $title=$$originalname;
-   if (!$title)
-      $title='NULL'; 
-   else
-      $title="'$title'";
-   $type=$filestype;
+   $size=(int)@filesize($tmplocation);
+   $title='NULL';
    if (rename($tmplocation,"$filedir/$fileid".'_'."$originalname")) {
-      $query="INSERT INTO files (id,filename,mime,size,title,tablesfk,ftableid,ftablecolumnid,type) VALUES ($fileid,'$originalname','$mime','$size',$title,'$tableid',$id,'$columnid','$filestype')";
+      $query="INSERT INTO files (id,filename,mime,size,title,tablesfk,ftableid,ftablecolumnid,type) VALUES ($fileid,".$db->qStr($originalname).",".$db->qStr($mime).",$size,$title,".(int)$tableid.",".(int)$id.",".(int)$columnid.",".$db->qStr($filestype).")";
       $db->Execute($query);
    }
    else
@@ -178,8 +182,8 @@ function get_delimiter ($delimiter,$delimiter_type) {
  *
  */
 function get_quote ($quote,$quote_type) {
-   if ($$quote)
-      return $$quote;
+   if ($quote)
+      return $quote;
    if ($quote_type=='doublequote')
       $quote="\"";
    elseif ($quote_type=='singlequote')
@@ -210,13 +214,13 @@ function check_input ($tableinfo, &$fields, $to_fields, $field_types, $field_dat
                 unset ($fields[$i]);
              } else {
                 $Allfields=getvalues($db,$tableinfo,$to_fields[$i]);
-                $rtemp=$db->Execute("SELECT id FROM {$Allfields[0]['ass_t']} WHERE typeshort='{$fields[$i]}'");
+                $rtemp=$db->Execute("SELECT id FROM {$Allfields[0]['ass_t']} WHERE typeshort=".$db->qStr((string)$fields[$i]));
                 if ($rtemp && $rtemp->fields[0]) {
                    $fields[$i]=$rtemp->fields[0];
                 } else { // insert this new value in the type table:
                    $typeid=$db->GenId($Allfields[0]['ass_t'].'_id_seq');
                    unset($rtemp);
-                   $rtemp=$db->Execute("INSERT INTO {$Allfields[0]['ass_t']} (id,type,typeshort,sortkey) VALUES ($typeid,'{$fields[$i]}','{$fields[$i]}','0')");
+                   $rtemp=$db->Execute("INSERT INTO {$Allfields[0]['ass_t']} (id,type,typeshort,sortkey) VALUES ($typeid,".$db->qStr((string)$fields[$i]).",".$db->qStr((string)$fields[$i]).",0)");
                    if ($rtemp) {
                       $fields[$i]=$typeid;
                    } else {
@@ -297,19 +301,20 @@ function addmpulldown($db,$tableinfo,$id,$to_field,$field)
        * Checks if this value is already in the mpulldown table, if not, add it:
        */
       if ($value && ($value!='&nbsp;')) {
-         $r=$db->Execute("SELECT id FROM {$Allfields[0]['ass_t']} WHERE type='$value' OR typeshort='$value'");
-         $rassid=$r->fields[0];
+         $qvalue=$db->qStr((string)$value);
+         $r=$db->Execute("SELECT id FROM {$Allfields[0]['ass_t']} WHERE type=$qvalue OR typeshort=$qvalue");
+         $rassid=$r ? $r->fields[0] : false;
          if (!$rassid) {
             /**
              * Value not found, insert it now
              */
             $rassid=$db->genID($Allfields[0]['ass_t'].'_id_seq');
             $r=$db->query("INSERT INTO {$Allfields[0]['ass_t']} (id,type,typeshort)
-                           VALUES($rassid,'$value','$value')");
+                           VALUES($rassid,$qvalue,$qvalue)");
          }
          // now link make the links in the keytable
          if ($rassid) {
-            $db->Execute("INSERT INTO {$Allfields[0]['key_t']} (recordid,typeid) VALUES ($id,$rassid)");
+            $db->Execute("INSERT INTO {$Allfields[0]['key_t']} (recordid,typeid) VALUES (".(int)$id.",".(int)$rassid.")");
          }
       }
    }
@@ -321,7 +326,7 @@ function addmpulldown($db,$tableinfo,$id,$to_field,$field)
  * Start of the main code
  * do the final parsing (part 3)
  */
-if ($_POST['assign']=='Import Data') {
+if (($_POST['assign'] ?? '')=='Import Data') {
    // set longer time-out
    ini_set('max_execution_time','0');
    // get description table name
@@ -370,11 +375,15 @@ if ($_POST['assign']=='Import Data') {
       }
    }
 
+   $pkey=array();
+   $to_fields=$to_types=$to_datatypes=array();
+   $fields=array();
+   $inserted=$modified=0;
    // construct Array holding field numbers set as primary key
    // This is to allow pirmary keys consisting of multiple fields
    foreach ($_POST AS $key=>$value) {
       $stuff= explode ('_',$key);
-      if ($stuff[0]=='pkey' && is_numeric($stuff[1])) {
+      if ($stuff[0]=='pkey' && isset($stuff[1]) && is_numeric($stuff[1])) {
 	 $pkey[]=$stuff[1];
       }
    }
@@ -384,7 +393,7 @@ if ($_POST['assign']=='Import Data') {
    // Array $to_fields contains the target column ids,
    // Array $to_types contains the target column types
    for ($i=0;$i<$nrfields;$i++) {
-      $the_field=$_POST["fields_$i"];
+      $the_field=$_POST["fields_$i"] ?? '';
       if (isset($the_field) && $the_field && $the_field!="") {
          $to_fields[$i]=get_cell($db,$desc,'columnname','id',$the_field);
          if ($to_fields[$i]=='id')
@@ -399,21 +408,23 @@ if ($_POST['assign']=='Import Data') {
          }
          elseif ($to_datatypes[$i]=='date'){
             // if date is an int, assume it is UNIX date, otherwise convert 
-            if (!is_int($fields[$i]))
+            if (isset($fields[$i]) && !is_int($fields[$i]))
                $fields[$i]=mymktime($fields[$i]);
             // this has type int (wrong!), set to_type to text
             $to_types[$i]='text';
          }
          elseif (substr($to_types[$i],0,3)=='int'){
             $to_types[$i]='int';
-            $fields[$i]=(int)$fields[$i];
+            if (isset($fields[$i]))
+               $fields[$i]=(int)$fields[$i];
          }
          // and float8...
          elseif(substr($to_types[$i],0,5)=='float') {
             $to_types[$i]='float';
-            $fields[$i]=(float)$fields[$i];
+            if (isset($fields[$i]))
+               $fields[$i]=(float)$fields[$i];
          }
-         else
+         elseif (isset($fields[$i]))
             $fields[$i]=db_escape($db,$fields[$i]);
       }
    } 
@@ -427,7 +438,7 @@ if ($_POST['assign']=='Import Data') {
       // do the database upload
       $delimiter=get_delimiter($delimiter,$delimiter_type);
       $quote=get_quote($quote,$quote_type);
-      $fh=fopen("$tmpdir/$tmpfile",'r');
+      $fh=@fopen("$tmpdir/$tmpfile",'r');
       if ($fh) {
          $lastmoddate=time();
          $lastmodby=$USER['id'];
@@ -458,10 +469,12 @@ if ($_POST['assign']=='Import Data') {
 	    }
 	    // Go through 
 
-            if (isset($primaryKeyLine)) {
+            $existingid=false;
+            if ($primaryKeyLine) {
                $r=$db->Execute("SELECT id FROM $table WHERE $primaryKeyLine");
                // only the first record that matched will be modified
-               $existingid=$r->fields[0];
+               if ($r && !$r->EOF)
+                  $existingid=$r->fields[0];
             } 
 
             // now enforce the Update/Overwrite policies
@@ -570,7 +583,7 @@ if ($_POST['assign']=='Import Data') {
 
 
 // interpret uploaded file and get information for final parsing (part 2)
-if ($_POST['dataupload']=='Continue' && may_write($db,$tableid,false,$USERAS)) {
+if (($_POST['dataupload'] ?? '')=='Continue' && may_write($db,$tableid,false,$USERAS)) {
    if ($error_string)
       echo $error_string;
    $filename=$_FILES['datafile']['name'];
@@ -592,7 +605,7 @@ if ($_POST['dataupload']=='Continue' && may_write($db,$tableid,false,$USERAS)) {
              $dumpdir='phplabwaredump';
              $filename=$dumpdir.'/dumpcontent.txt';
          }
-         $fh=fopen("$tmpdir/$filename",'r');
+         $fh=@fopen("$tmpdir/$filename",'r');
          if ($fh) {
             $firstline=chop(fgets($fh,1000000));
             check_line($firstline,$quote,$delimiter);
@@ -633,7 +646,7 @@ if ($_POST['dataupload']=='Continue' && may_write($db,$tableid,false,$USERAS)) {
             $menu=$r->GetMenu("fields_$i",$fields[$i]);
             echo "   <td>$menu</td>\n";
             $r->Move(0);
-            echo "   <td><input type='checkbox' name='pkey_$i' value='{$_POST['pkey_$i']}'></td>\n";
+            echo "   <td><input type='checkbox' name='pkey_$i' value=''></td>\n";
             echo "</tr>\n<tr>\n";
          }
          //echo "<td colspan=3></td><td><input type='checkbox' name='pkey_none' value='' checked> (none)</td>\n";

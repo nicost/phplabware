@@ -31,21 +31,23 @@ class tableinfo {
       global $_GET;
 
       if ($id)
-         $r=$db->Execute("SELECT id,shortname,tablename,real_tablename,table_desc_name,label FROM tableoftables WHERE id='$id'");
+         $r=$db->Execute("SELECT id,shortname,tablename,real_tablename,table_desc_name,label FROM tableoftables WHERE id=".(int)$id);
       elseif ($realname)
-         $r=$db->Execute("SELECT id,shortname,tablename,real_tablename,table_desc_name,label FROM tableoftables WHERE real_tablename='$realname'");
+         $r=$db->Execute("SELECT id,shortname,tablename,real_tablename,table_desc_name,label FROM tableoftables WHERE real_tablename=".$db->qStr((string)$realname));
       else {
          $stmt = 'SELECT id, shortname, tablename, real_tablename, table_desc_name, label FROM tableoftables WHERE tablename=?';
-         $r=$db->Execute($stmt, array($_GET['tablename']) );
+         $r=$db->Execute($stmt, array((string)($_GET['tablename'] ?? '')) );
       }
-      $this->id=$r->fields['id'];
-      $this->short=$r->fields['shortname'];
-      $this->realname=$r->fields['real_tablename'];
-      $this->name=$r->fields['tablename'];
-      $this->htmlname=str_replace(' ','%20',htmlentities($r->fields['tablename']));
-      $this->label=$r->fields['label'];
-      $this->desname=$r->fields['table_desc_name'];
-      $this->fields=comma_array_SQL($db,$this->desname,'columnname');
+      // the table may not exist
+      $f=($r && !$r->EOF) ? $r->fields : array();
+      $this->id=$f['id'] ?? null;
+      $this->short=$f['shortname'] ?? null;
+      $this->realname=$f['real_tablename'] ?? null;
+      $this->name=$f['tablename'] ?? null;
+      $this->htmlname=str_replace(' ','%20',htmlentities((string)($f['tablename'] ?? '')));
+      $this->label=$f['label'] ?? null;
+      $this->desname=$f['table_desc_name'] ?? null;
+      $this->fields=$this->desname ? comma_array_SQL($db,$this->desname,'columnname') : null;
    }
 }
 
@@ -91,7 +93,8 @@ function GetValuesMenu ($db,$selectname,$selected,$tablename,$columnname,$wherec
  */
 function comma_array_SQL_where($db,$tablein,$column,$searchfield,$searchval)
 {
-   $rs = $db->Execute("select $column from $tablein where $searchfield='$searchval' order by sortkey");
+   $tempa=array();
+   $rs = $db->Execute("select $column from $tablein where $searchfield=".$db->qStr((string)$searchval)." order by sortkey");
 
    if ($rs) {
       while (!$rs->EOF) {
@@ -109,6 +112,7 @@ function comma_array_SQL_where($db,$tablein,$column,$searchfield,$searchval)
  */
 function comma_array_SQL($db,$tablein,$column,$where=false) 
 {
+   $tempa=array();
    $rs = $db->Execute("select $column from $tablein $where order by sortkey");
    if ($rs) {
       while (!$rs->EOF) {
@@ -126,15 +130,20 @@ function comma_array_SQL($db,$tablein,$column,$where=false)
  * returns a string with format tablename.columnname, reflecting the data source for the specified column
  */
 function origin_column ($db,$tableinfo,$key){
-   $r=$db->Execute("SELECT associated_table,associated_column,datatype FROM $tableinfo->desname WHERE columnname='$key'");
+   // $key comes from the request (sort buttons) and ends up in ORDER BY: only allow real column names
+   if (!is_valid_identifier($key))
+      return $tableinfo->realname.'.id';
+   $r=$db->Execute("SELECT associated_table,associated_column,datatype FROM $tableinfo->desname WHERE columnname=".$db->qStr($key));
+   if (!$r || $r->EOF)
+      return $tableinfo->realname.'.id';
    if (!$r->fields[0]) {
       return $tableinfo->realname.'.'.$key;
    } elseif ($r->fields[2]) {
       // (m)pulldowns need special care
       return $r->fields[0] . ".$key ";
    } else {
-      $rtable=$db->Execute("SELECT real_tablename,table_desc_name,id FROM tableoftables WHERE id={$r->fields[0]}");
-      $rtkey=$db->Execute("SELECT columnname,datatype,type FROM {$rtable->fields[1]} WHERE id='{$r->fields[1]}'");
+      $rtable=$db->Execute("SELECT real_tablename,table_desc_name,id FROM tableoftables WHERE id=".(int)$r->fields[0]);
+      $rtkey=$db->Execute("SELECT columnname,datatype,type FROM {$rtable->fields[1]} WHERE id=".(int)$r->fields[1]);
        //  $tablecolumnvalues[$rtdesc->fields[0]]=$columnvalues[$column];
       $asstableinfo=new tableinfo($db,false,$rtable->fields[2]);
       return origin_column($db,$asstableinfo,$rtkey->fields[0]);
@@ -168,8 +177,12 @@ function sortstring($db,$tableinfo,&$sortdirarray,$sortup,$sortdown) {
          $sortdirarray[$sortdown]="desc";
    }
 
+   $sortstring='';
    if ($sortdirarray) {
       foreach($sortdirarray as $key => $value) {
+         // both end up in ORDER BY
+         if (!is_valid_identifier($key) || !in_array($value,array('asc','desc'),true))
+            continue;
          if ($sortstring)
             $sortstring .= ", ";
          // if the column '$key' is of type table, we'llhave to dig deeper to find the table.column description of the underlying data
@@ -183,6 +196,25 @@ function sortstring($db,$tableinfo,&$sortdirarray,$sortup,$sortdown) {
 }
 
 /**
+ * The sort state travels through forms and the session; never unserialize() it
+ */
+function encode_sortdirarray ($sortdirarray) {
+   return json_encode(is_array($sortdirarray) ? $sortdirarray : array());
+}
+
+function decode_sortdirarray ($string) {
+   $out=array();
+   $arr=json_decode((string)$string,true);
+   if (is_array($arr)) {
+      foreach ($arr as $key=>$value) {
+         if (is_valid_identifier($key) && in_array($value,array('asc','desc'),true))
+            $out[$key]=$value;
+      }
+   }
+   return $out;
+}
+
+/**
  *  Displays header of 'general' table
  *
  */
@@ -191,7 +223,7 @@ function tableheader ($sortdirarray,$nowfield)
    $columnname=$nowfield['name'];
    $columnlabel=$nowfield['label'];
    echo "<th><table align='center' width='100%'><tr><td align='left'>";
-   if ($sortdirarray[$columnname]=='asc') {
+   if (($sortdirarray[$columnname] ?? '')=='asc') {
      $sortupicon='icons/sortup_active.png';
    } else {
       $sortupicon='icons/sortup.png';
@@ -201,7 +233,7 @@ function tableheader ($sortdirarray,$nowfield)
       echo "<input type='image' name='sortup_$columnname' value='$columnlabel' src='$sortupicon' alt='Sort Up'>";
    }
    echo "</td><th align='center'>$columnlabel</th><td align='right'>";
-   if ($sortdirarray[$columnname]=='desc') {
+   if (($sortdirarray[$columnname] ?? '')=='desc') {
       $sortdownicon='icons/sortdown_active.png';
    } else {
       $sortdownicon='icons/sortdown.png';
@@ -227,7 +259,7 @@ function add ($db,$table,$fields,$fieldvalues,$USER,$tableid) {
       return false;
    }
    // test if upload already took place through variable magic
-   if ($fieldvalues['magic'])
+   if (!empty($fieldvalues['magic']))
       if ($test=get_cell($db,$table,'id','magic',$fieldvalues['magic'])) {
          echo "<h3 align='center'>That record was already uploaded.</h3>\n";
          return -1;
@@ -274,12 +306,7 @@ function add ($db,$table,$fields,$fieldvalues,$USER,$tableid) {
 	 $column=strtok(",");
       }
       // add trusted users entered on the form
-      if (is_array($fieldvalues['trust_read']))
-         foreach ($fieldvalues['trust_read'] as $userid)
-            $db->Execute("INSERT INTO trust VALUES ('$tableid','$id','$userid','r')");
-      if (is_array($fieldvalues['trust_write']))
-         foreach ($fieldvalues['trust_write'] as $userid)
-            $db->Execute("INSERT INTO trust VALUES ('$tableid','$id','$userid','w')");
+      add_trusted_users($db,$tableid,$id,$fieldvalues);
       $query="INSERT INTO $table ($columns) VALUES ($values)";
       if ($db->Execute($query))
          return $id;
@@ -291,14 +318,35 @@ function add ($db,$table,$fields,$fieldvalues,$USER,$tableid) {
 }
 
 /**
+ * Stores the trusted readers/writers selected on a record form
+ */
+function add_trusted_users ($db,$tableid,$id,$fieldvalues) {
+   $tableid=(int)$tableid;
+   $id=(int)$id;
+   foreach (array('trust_read'=>'r','trust_write'=>'w') as $key=>$rw) {
+      if (empty($fieldvalues[$key]) || !is_array($fieldvalues[$key]))
+         continue;
+      foreach ($fieldvalues[$key] as $userid) {
+         // the form also offers a 'nobody else' entry without a user id
+         if (is_numeric($userid))
+            $db->Execute("INSERT INTO trust VALUES ($tableid,$id,".(int)$userid.",'$rw')");
+      }
+   }
+}
+
+/**
  *  For multiple choice pulldowns.  
  *
  * Deletes entries in key_table for a give record,and then re-inserts the ones present in the array
  */
 function update_mpulldown ($db,$key_table,$recordid,$valueArray) {
+   $recordid=(int)$recordid;
    $db->Execute ("DELETE FROM $key_table WHERE recordid=$recordid");
    if (is_array($valueArray)) {
       foreach ($valueArray as $key => $value) {
+         if (!is_numeric($value))
+            continue;
+         $value=(int)$value;
          $db->Execute ("INSERT INTO $key_table VALUES ($recordid,$value)");
       }
    }
@@ -315,22 +363,20 @@ function update_mpulldown ($db,$key_table,$recordid,$valueArray) {
  * Fields lastmodby and lastmoddate will be automatically set
  */
 function modify ($db,$table,$fields,$fieldvalues,$id,$USER,$tableid) {
+   $id=(int)$id;
+   $tableid=(int)$tableid;
    if (!may_write($db,$tableid,$id,$USER))
       return false;
    // delete all entries in trust related to this record first
-   $db->Execute("DELETE FROM trust WHERE tableid='$tableid' and recordid='$id'");
+   $db->Execute("DELETE FROM trust WHERE tableid=$tableid and recordid=$id");
    // then add back trusted users entered on the form
-   if (is_array($fieldvalues['trust_read']))
-      foreach ($fieldvalues['trust_read'] as $userid)
-         $db->Execute("INSERT INTO trust VALUES ('$tableid','$id','$userid','r')");
-   if (is_array($fieldvalues['trust_write']))
-      foreach ($fieldvalues['trust_write'] as $userid)
-         $db->Execute("INSERT INTO trust VALUES ('$tableid','$id','$userid','w')");
+   add_trusted_users($db,$tableid,$id,$fieldvalues);
 
+   $test=false;
    $query="UPDATE $table SET ";
    $column=strtok($fields,',');
    while ($column) {
-      if (! ($column=='id' || $column=='date' || $column=='ownerid' || is_array($fieldvalues[$column]) ) ) {
+      if (! ($column=='id' || $column=='date' || $column=='ownerid' || is_array($fieldvalues[$column] ?? null) ) ) {
          $test=true;
          if (in_array($column, array('gr','gw','er','ew')))
             $fieldvalues[$column]=get_access($fieldvalues,$column);
@@ -349,7 +395,7 @@ function modify ($db,$table,$fields,$fieldvalues,$id,$USER,$tableid) {
    $query[strrpos($query,',')]=' ';
 
    if ($test) {
-      $query.=" WHERE id='$id'";
+      $query.=" WHERE id=$id";
       $result=$db->Execute($query);
       if ($result) {
          if (function_exists('plugin_modify')) {
@@ -371,7 +417,8 @@ function modify ($db,$table,$fields,$fieldvalues,$id,$USER,$tableid) {
  * This is very generic, it is likely that you will need to do more cleanup
  */
 function delete ($db, $tableid, $id, $USER, $filesonly=false) {
-
+   $tableid=(int)$tableid;
+   $id=(int)$id;
    $table=get_cell($db,"tableoftables","real_tablename","id",$tableid);
    if (!may_write($db,$tableid,$id,$USER))
       return false;
@@ -406,6 +453,9 @@ function process_image($db,$fileid,$bigsize)
       $bigsize = 300;
    if (!$fileid)
       return false;
+   $mime=false;
+   $filename_extension='';
+   $width=$height=0;
    $imagefile=file_path ($db,$fileid);
    if (!file_exists($imagefile)) {
       return false;
@@ -438,7 +488,7 @@ function process_image($db,$fileid,$bigsize)
       imagejpeg($newImg, $bigthumb);
 
    } else {
-      $command = "$convert -verbose -sample ".$bigsize."x".$bigsize." $action \"$imagefile\" jpg:$bigthumb";
+      $command = "$convert -verbose -sample ".(int)$bigsize."x".(int)$bigsize." ".escapeshellarg($imagefile)." ".escapeshellarg("jpg:$bigthumb");
       exec($command, $result_str_arr, $status);
    }
 
@@ -465,7 +515,7 @@ function process_image($db,$fileid,$bigsize)
       imagejpeg($newImg, $smallthumb);
 
    } else {
-      $command = "$convert -sample ".$smallsize."x".$smallsize." $action \"$imagefile\" jpg:$smallthumb";
+      $command = "$convert -sample ".(int)$smallsize."x".(int)$smallsize." ".escapeshellarg($imagefile)." ".escapeshellarg("jpg:$smallthumb");
       shell_exec("$command");
    }
 
@@ -515,14 +565,20 @@ function process_image($db,$fileid,$bigsize)
       $height = (int) strtok ('x+= >');
    }
 
+   $fileid=(int)$fileid;
+   $width=(int)$width;
+   $height=(int)$height;
+   $bigsize=(int)$bigsize;
+   $smallsize=(int)$smallsize;
+   $ext=$db->qStr((string)($filename_extension ?? ''));
    if($mime) 
-      $db->Execute("UPDATE files SET mime='$mime' WHERE id=$fileid");
+      $db->Execute("UPDATE files SET mime=".$db->qStr((string)$mime)." WHERE id=$fileid");
    $r=$db->Execute("SELECT id FROM images WHERE id=$fileid");
 
-   if (!$r->fields["id"]) 
-      $query="INSERT INTO images (id,x_size,y_size,xbt_size,ybt_size,xst_size,yst_size,type) VALUES ('$fileid', '$width', '$height', '$bigsize', '$bigsize', '$smallsize', '$smallsize', '$filename_extension')";
+   if (!$r || !$r->fields["id"]) 
+      $query="INSERT INTO images (id,x_size,y_size,xbt_size,ybt_size,xst_size,yst_size,type) VALUES ($fileid, $width, $height, $bigsize, $bigsize, $smallsize, $smallsize, $ext)";
    else 
-      $query="UPDATE images SET x_size='$width',y_size='$height',xbt_size='$bigsize',ybt_size='$bigsize',xst_size='$smallsize',yst_size='$smallsize',type='$filename_extension' WHERE id=$fileid";
+      $query="UPDATE images SET x_size=$width,y_size=$height,xbt_size=$bigsize,ybt_size=$bigsize,xst_size=$smallsize,yst_size=$smallsize,type=$ext WHERE id=$fileid";
    $db->Execute($query);
    
 }
@@ -536,6 +592,10 @@ function upload_files ($db,$tableid,$id,$columnid,$columnname,$USER,$system_sett
 {
    global $_FILES,$_POST,$system_settings;
 
+   $tableid=(int)$tableid;
+   $id=(int)$id;
+   $columnid=(int)$columnid;
+   $fileid=false;
    $table=get_cell($db,'tableoftables','tablename','id',$tableid);
    $real_tablename=get_cell($db,'tableoftables','real_tablename','id',$tableid);
 
@@ -554,8 +614,11 @@ function upload_files ($db,$tableid,$id,$columnid,$columnname,$USER,$system_sett
    for ($i=0;$i<sizeof($_FILES[$columnname]['name'] ?? []);$i++) {
       if (!$fileid=$db->GenID('files_id_seq'))
          return false;
-      $originalname=$_FILES[$columnname]['name'][$i];
-      $mime=$_FILES[$columnname]['type'][$i];
+      // never trust directory parts in a client supplied file name
+      $originalname=basename(str_replace('\\','/',(string)$_FILES[$columnname]['name'][$i]));
+      if ($originalname==='' || $originalname==='.' || $originalname==='..')
+         $originalname='file';
+      $mime=(string)$_FILES[$columnname]['type'][$i];
       // sometimes mime types are not set properly, let's try to fix those
       if (substr($originalname,-4,4)=='.pdf')
          $mime='application/pdf';
@@ -566,18 +629,17 @@ function upload_files ($db,$tableid,$id,$columnid,$columnname,$USER,$system_sett
       // work around php bug??  
       $mime=strtok ($mime,";");
       $filestype=substr(strrchr($mime,'/'),1);
-      $size=$_FILES["$columnname"]['size'][$i];
-      $title=$_POST['filetitle'][$i];
+      $size=(int)$_FILES["$columnname"]['size'][$i];
+      $title=$_POST['filetitle'][$i] ?? '';
       if (!$title)
          $title='NULL'; 
       else
-         $title="'$title'";
-      $type=$_POST['filetype'][$i];
+         $title=$db->qStr((string)$title);
+      $type=$_POST['filetype'][$i] ?? '';
+      $files_values="$fileid,".$db->qStr($originalname).",".$db->qStr($mime).",$size,$title,$tableid,$id,$columnid,".$db->qStr((string)$filestype);
       // this works asof php 4.02
-if (file_exists($_FILES[$columnname]['tmp_name'][$i])) {
-}
       if (move_uploaded_file($_FILES["$columnname"]['tmp_name'][$i],"$filedir/$fileid"."_"."$originalname")) {
-         $query="INSERT INTO files (id,filename,mime,size,title,tablesfk,ftableid,ftablecolumnid,type) VALUES ($fileid,'$originalname','$mime','$size',$title,'$tableid',$id,'$columnid','$filestype')";
+         $query="INSERT INTO files (id,filename,mime,size,title,tablesfk,ftableid,ftablecolumnid,type) VALUES ($files_values)";
 	 $db->Execute($query);
       } else {
          /** 
@@ -601,7 +663,7 @@ if (file_exists($_FILES[$columnname]['tmp_name'][$i])) {
                  
             } 
             if ($fileid) {
-               $query="INSERT INTO files (id,filename,mime,size,title,tablesfk,ftableid,ftablecolumnid,type) VALUES ($fileid,'$originalname','$mime','$size',$title,'$tableid',$id,'$columnid','$filestype')";
+               $query="INSERT INTO files (id,filename,mime,size,title,tablesfk,ftableid,ftablecolumnid,type) VALUES ($files_values)";
 	       $db->Execute($query);
             }
          }
@@ -617,8 +679,11 @@ if (file_exists($_FILES[$columnname]['tmp_name'][$i])) {
  * files associated with the given record
  */
 function get_files ($db,$table,$id,$columnid,$format=1,$thumbtype='small') {
-   $tableid=get_cell($db,'tableoftables','id','tablename',$table);
-   $r=$db->Execute("SELECT id,filename,title,mime,type,size FROM files WHERE tablesfk=$tableid AND ftableid=$id AND ftablecolumnid='$columnid'");
+   $files=array();
+   $tableid=(int)get_cell($db,'tableoftables','id','tablename',$table);
+   $id=(int)$id;
+   $columnid=(int)$columnid;
+   $r=$db->Execute("SELECT id,filename,title,mime,type,size FROM files WHERE tablesfk=$tableid AND ftableid=$id AND ftablecolumnid=$columnid");
    if ($r && !$r->EOF) {
       $i=0;
       while (!$r->EOF) {
@@ -629,8 +694,8 @@ function get_files ($db,$table,$id,$columnid,$format=1,$thumbtype='small') {
          $filestype=$files[$i]['type']=$r->fields('type');
          $filesize=$files[$i]['size']=nice_bytes($r->fields('size'));
          // if this is an image, we'll send the thumbnail
-         $rb=$db->Execute("SELECT id FROM images WHERE id='$filesid'");
-         if ($rb->fields(0)) {
+         $rb=$db->Execute("SELECT id FROM images WHERE id=".(int)$filesid);
+         if ($rb && $rb->fields(0)) {
             $text="<img src=showfile.php?id=$filesid&amp;type=$thumbtype alt='Image'>";
          } 
 	 elseif ($format==1) {
@@ -647,7 +712,7 @@ function get_files ($db,$table,$id,$columnid,$format=1,$thumbtype='small') {
          if (@is_readable($icon)) {
             $text="<img src='$icon' alt='$filestype File'>";
             // display the filename in tooltip only when there is an icon and javascript is enabled
-            if ($_SESSION['javascript_enabled']) {
+            if (!empty($_SESSION['javascript_enabled'])) {
                $tip_width=strlen($filesname);
                $files[$i]['link']="<a href='showfile.php?id=$filesid' onmouseover=\"this.T_WIDTH=$tip_width;return escape('$filesname')\">$text</a>\n";
             } else {
@@ -670,6 +735,7 @@ function get_files ($db,$table,$id,$columnid,$format=1,$thumbtype='small') {
  */
 function file_path ($db,$fileid) {
    global $system_settings;
+   $fileid=(int)$fileid;
    $filename=get_cell($db,'files','filename','id',$fileid);
    return $system_settings['filedir']."/$fileid"."_$filename";
 }
@@ -680,7 +746,9 @@ function file_path ($db,$fileid) {
  *
  */
 function delete_column_file($db,$tableid,$columnid,$recordid,$USER) {
-
+   $tableid=(int)$tableid;
+   $columnid=(int)$columnid;
+   $recordid=(int)$recordid;
    $r=$db->Execute("SELECT id FROM files 
                     WHERE tablesfk=$tableid AND ftableid=$recordid AND ftablecolumnid=$columnid");
    while ($r && !$r->EOF) {
@@ -699,7 +767,7 @@ function delete_column_file($db,$tableid,$columnid,$recordid,$USER) {
  */
 function delete_file ($db,$fileid,$USER) {
    global $system_settings;
-
+   $fileid=(int)$fileid;
    $tableid=get_cell($db,'files','tablesfk','id',$fileid);
    $tabledesc=get_cell($db,'tableoftables','table_desc_name','id',$tableid);
    $ftableid=get_cell($db,'files','ftableid','id',$fileid);
@@ -728,8 +796,10 @@ function delete_file ($db,$fileid,$USER) {
  * called by show_access
  */
 function user_array ($db) {
+   $ua=array();
+   $i=0;
    $r=$db->Execute("SELECT id,firstname,lastname FROM users ORDER BY lastname");
-   while (!$r->EOF){
+   while ($r && !$r->EOF){
       $ua[$i]["id"]=$r->fields['id'];
       if ($r->fields['firstname'])
          $ua[$i]['name']=$r->fields['firstname']." ".$r->fields['lastname'];
@@ -749,9 +819,14 @@ function user_array ($db) {
  */
 function show_access ($db,$tableid,$id,$USER,$global_settings) {
    global $client;
+   $tableid=(int)$tableid;
+   $id=(int)$id;
+   $gr=$gw=$er=$ew=false;
+   $ownerid=false;
+   $ur=$uw=array();
    $table=get_cell($db,'tableoftables','real_tablename','id',$tableid);
    if ($id) {
-      $ra=$db->Execute("SELECT gr,gw,er,ew,ownerid FROM $table WHERE id='$id'");
+      $ra=$db->Execute("SELECT gr,gw,er,ew,ownerid FROM $table WHERE id=$id");
       if ($ra) {
          $gr=$ra->fields[0];
          $gw=$ra->fields[1];
@@ -763,13 +838,13 @@ function show_access ($db,$tableid,$id,$USER,$global_settings) {
       // $ownerid=get_cell($db,$table,"ownerid","id",$id);
       $groupid=get_cell($db,'users','groupid','id',$ownerid);
       $group=get_cell($db,'groups','name','id',$groupid);
-      $rur=$db->Execute("SELECT trusteduserid FROM trust WHERE tableid='$tableid' AND recordid='$id' AND rw='r'");
-      while (!$rur->EOF) {
+      $rur=$db->Execute("SELECT trusteduserid FROM trust WHERE tableid=$tableid AND recordid=$id AND rw='r'");
+      while ($rur && !$rur->EOF) {
          $ur[]=$rur->fields('trusteduserid');
          $rur->MoveNext();
       }
-      $ruw=$db->Execute("SELECT trusteduserid FROM trust WHERE tableid='$tableid' AND recordid='$id' AND rw='w'");
-      while (!$ruw->EOF) {
+      $ruw=$db->Execute("SELECT trusteduserid FROM trust WHERE tableid=$tableid AND recordid=$id AND rw='w'");
+      while ($ruw && !$ruw->EOF) {
          $uw[]=$ruw->fields('trusteduserid');
          $ruw->MoveNext();
       }
@@ -840,7 +915,7 @@ function get_access ($fieldvalues,$column) {
    global $system_settings;
    $gr=0; $gw=0; $er=0; $ew=0;
 
-   ${$column}=$fieldvalues[$column];
+   ${$column}=$fieldvalues[$column] ?? 0;
 
    if (!$fieldvalues) {
       $access=$system_settings['access'];
@@ -855,13 +930,13 @@ function get_access ($fieldvalues,$column) {
          $ew=1;
       return ${$column};
    }
-   if ($fieldvalues['grr']) 
+   if (!empty($fieldvalues['grr'])) 
       $gr=1;
-   if ($fieldvalues['evr']) 
+   if (!empty($fieldvalues['evr'])) 
       $er=1;
-   if ($fieldvalues['grw']) 
+   if (!empty($fieldvalues['grw'])) 
       $gw=1;
-   if ($fieldvalues['evw']) 
+   if (!empty($fieldvalues['evw'])) 
       $ew=1;
 
    return ${$column};
@@ -1034,8 +1109,8 @@ function may_read ($db,$tableinfo,$id,$USER) {
       $query="SELECT id FROM tempa,$tableinfo->realname WHERE ".$list['sql'];
    }
 
-   if ($id) {
-      $query .= ' AND id=' . $id;
+   if ($id && is_numeric($id)) {
+      $query .= ' AND id=' . (int)$id;
    } else {
       echo "<h3>Internal error in db_inc.php, function may_read.  Please report to your System administrator</h3><br>\n";
       // when if is not set there is an error, return false to be safe
@@ -1056,6 +1131,11 @@ function may_read ($db,$tableinfo,$id,$USER) {
  */
 function may_write ($db,$tableid,$id,$USER) {
    include ('./includes/defines_inc.php');
+   // a record id that is not a number is never valid (do not treat it as 'no record')
+   if ($id && !is_numeric($id))
+      return false;
+   $id=(int)$id;
+   $tableid=(int)$tableid;
    
    $table=get_cell($db,'tableoftables','real_tablename','id',$tableid);
    if ( ($USER['permissions'] & $SUPER) || ($USER['permissions'] & $TABLECREATOR) )
@@ -1069,7 +1149,7 @@ function may_write ($db,$tableid,$id,$USER) {
          return true;
    }
    if ( ($USER['permissions'] & $WRITE) && $id) {
-      $userid=$USER['id'];
+      $userid=(int)$USER['id'];
       // 'user' write access
       if ($r=$db->Execute("SELECT * FROM $table WHERE id=$id AND
             ownerid=$userid")) 
@@ -1084,11 +1164,12 @@ function may_write ($db,$tableid,$id,$USER) {
          if (!$r->EOF) 
             return true;
       // 'and also' write access
-      if ($r=$db->Execute("SELECT * FROM trust WHERE trusteduserid='$userid'
-              AND tableid='$tableid' AND recordid='$id' AND rw='w'"))
+      if ($r=$db->Execute("SELECT * FROM trust WHERE trusteduserid=$userid
+              AND tableid=$tableid AND recordid=$id AND rw='w'"))
          if (!$r->EOF) 
             return true;
    }
+   return false;
 }
 
 /**
@@ -1138,32 +1219,38 @@ function typevalue ($value,$type) {
  * < and > can also be used
  */
 function numerictoSQL (&$tableinfo,$searchterm,$column,$type,$and) {
-   $commalist=explode(',',$searchterm);
+   $sql='';
+   $commalist=explode(',',(string)$searchterm);
    for ($i=0;$i<sizeof($commalist);$i++) {
       $rangelist=explode('-',$commalist[$i]);
       if (sizeof($rangelist)==2) {
          sort($rangelist);
          $value1=typevalue($rangelist[0],$type);
          $value2=typevalue($rangelist[1],$type);
-         if ($i>0) {
+         if ($value1===false || $value2===false)
+            continue;
+         if ($sql) {
             $sql.='OR ';
          }
          $sql.="({$tableinfo->realname}.$column>=$value1 AND {$tableinfo->realname}.$column<=$value2) ";
       }
       elseif (sizeof($rangelist)==1) {
-         if ($commalist[$i][0]=='<' || $commalist[$i][0]=='>') {
+         $token='=';
+         if (isset($commalist[$i][0]) && ($commalist[$i][0]=='<' || $commalist[$i][0]=='>')) {
             $token=$commalist[$i][0];
             $commalist[$i]=substr($commalist[$i],1);
          }
          $value=typevalue ($commalist[$i],$type);
-         if ($i>0) {
+         if ($value===false)
+            continue;
+         if ($sql) {
             $sql.='OR ';
          }
-         if (!$token)
-            $token='=';
          $sql.="({$tableinfo->realname}.$column$token$value) ";
       }
    }
+   if (!$sql)
+      $sql='1=0';
    return "$and ($sql) ";
 }
 
@@ -1179,15 +1266,16 @@ function numerictoSQL (&$tableinfo,$searchterm,$column,$type,$and) {
  */
 
 function datetoSQL ($searchterm,$column,$and) {
-   $timerange=explode('-',$searchterm);
+   $sql='';
+   $timerange=explode('-',(string)$searchterm);
    if (sizeof($timerange) < 2) {
       // we have only one searchterm
-      if ($timerange[0][0] == '>') {
+      if (substr($timerange[0],0,1) == '>') {
          $time=strtotime(substr($timerange[0],1));
          if ($time>0)
             $sql .= "($column>=$time) ";
       }
-      elseif ($timerange[0][0] == '<') {
+      elseif (substr($timerange[0],0,1) == '<') {
          $time=strtotime(substr($timerange[0],1));
          if ($time>0)
             $sql .= "($column<=$time) ";
@@ -1195,8 +1283,10 @@ function datetoSQL ($searchterm,$column,$and) {
       else { // we give a search range of one day
          $searchrange=86400;
          $starttime=strtotime($timerange[0]);
-         $endtime=$starttime+$searchrange;
+         if ($starttime!==false) {
+            $endtime=$starttime+$searchrange;
             $sql .= "($column>=$starttime AND $column<=$endtime) ";
+         }
       }
 
    }
@@ -1206,6 +1296,8 @@ function datetoSQL ($searchterm,$column,$and) {
       if ($starttime > 0 && $endtime > 0)
          $sql .= "($column>=$starttime AND $column<=$endtime) ";
    }
+   if (!$sql)
+      $sql='1=0';
    return "$and ($sql) ";
 }
 
@@ -1217,11 +1309,14 @@ function datetoSQL ($searchterm,$column,$and) {
  */
 function searchhelp ($db,$tableinfo,$column,&$columnvalues,$query,$wcappend,$and) {
    // first get the specs on this column
-   $rc=$db->Execute("SELECT type,datatype,associated_table,key_table,associated_column,associated_local_key FROM ".$tableinfo->desname." WHERE columnname='$column'");
+   $rc=$db->Execute("SELECT type,datatype,associated_table,key_table,associated_column,associated_local_key FROM ".$tableinfo->desname." WHERE columnname=".$db->qStr((string)$column));
+   // unknown column: nothing to add
+   if (!$rc || $rc->EOF)
+      return $query;
    // get the left joins in the sql statement right
    if ($rc->fields[1]=='table') {
-      $rtableoftables=$db->Execute("SELECT real_tablename,table_desc_name,id FROM tableoftables WHERE id={$rc->fields['associated_table']}");
-      $rtdesc=$db->Execute("SELECT columnname,datatype,type FROM {$rtableoftables->fields[1]} WHERE id='{$rc->fields['associated_column']}'");
+      $rtableoftables=$db->Execute("SELECT real_tablename,table_desc_name,id FROM tableoftables WHERE id=".(int)$rc->fields['associated_table']);
+      $rtdesc=$db->Execute("SELECT columnname,datatype,type FROM {$rtableoftables->fields[1]} WHERE id=".(int)$rc->fields['associated_column']);
       $tablecolumnvalues[$rtdesc->fields[0]]=$columnvalues[$column];
       $asstableinfo=new tableinfo($db,false,$rtableoftables->fields[2]);
       // find the key and the column it relates to
@@ -1255,17 +1350,17 @@ function searchhelp ($db,$tableinfo,$column,&$columnvalues,$query,$wcappend,$and
    if (!empty($columnvalues[$column])) {
       $query[5]=true;
       if ($column=='ownerid') {
-         $query[2].= "$and {$tableinfo->realname}.ownerid={$columnvalues[$column]} ";
+         $query[2].= "$and {$tableinfo->realname}.ownerid=".(int)$columnvalues[$column]." ";
       }
       else {
          $query[5]=true;
          if ($rc->fields[1]=='file' && $rc->fields[2]) {
             // we append a wild-card here, not necessarily a cool idea 
-            $rw=$db->Execute("SELECT id FROM words WHERE word LIKE '".strtolower($columnvalues[$column])."%'");
+            $rw=$db->Execute("SELECT id FROM words WHERE word LIKE '".db_escape($db,strtolower((string)$columnvalues[$column]))."%'");
             if ($rw && $rw->fields[0]) {
-               $rid=$db->Execute("SELECT DISTINCT recordid AS id FROM {$rc->fields[2]} WHERE wordid='{$rw->fields[0]}'");
+               $rid=$db->Execute("SELECT DISTINCT recordid AS id FROM {$rc->fields[2]} WHERE wordid=".(int)$rw->fields[0]);
                if ($rid && $rid->fields[0]) {
-                  $list=make_SQL_ids($rid,$list);
+                  $list=make_SQL_ids($rid,'');
                   $query[2].="$and {$tableinfo->realname}.id IN ($list) ";   
                   /* This resulst in very slow SQL execution
                   $query[1].="LEFT JOIN {$rc->fields[2]} ON {$tableinfo->realname}.id={$rc->fields[2]}.recordid ";
@@ -1288,14 +1383,16 @@ function searchhelp ($db,$tableinfo,$column,&$columnvalues,$query,$wcappend,$and
          }
          elseif ($rc->fields[1]=='mpulldown') {
             // emulate a logical AND between values selected in a mpulldown
-            unset ($id_list);
+            $id_list=false;
+            $listfound=false;
             // keep the code to deal with single selects and multiple selects
-            if (is_array($columnvalues)) {
-               unset($id_list);
+            if (is_array($columnvalues[$column])) {
+               $id_list=array();
                $j=0;
                // read in values from types tables and arrange in groups
                foreach($columnvalues[$column] as $typeid) {
-                  $rl=$db->Execute("SELECT recordid FROM {$rc->fields[3]} WHERE typeid=$typeid");
+                  $rl=$db->Execute("SELECT recordid FROM {$rc->fields[3]} WHERE typeid=".(int)$typeid);
+                  $id_list[$j]='';
                   while ($rl && !$rl->EOF) {
                      $id_list[$j].=$rl->fields[0].',';
                      $rl->MoveNext();
@@ -1308,8 +1405,8 @@ function searchhelp ($db,$tableinfo,$column,&$columnvalues,$query,$wcappend,$and
                }
             }
             else {  // for 'single' selects
-               $rmp=$db->Execute("SELECT recordid FROM {$rc->fields[3]} WHERE typeid='{$columnvalues[$column]}'");
-               if ($rmp) {
+               $rmp=$db->Execute("SELECT recordid FROM {$rc->fields[3]} WHERE typeid=".(int)$columnvalues[$column]);
+               if ($rmp && !$rmp->EOF) {
                   $id_list=$rmp->fields[0];
                   $rmp->MoveNext();
                   while (!$rmp->EOF) {
@@ -1376,7 +1473,8 @@ function searchhelp ($db,$tableinfo,$column,&$columnvalues,$query,$wcappend,$and
                   $cvalue=trim($cvalue);
                   if ($wcappend)
                      $cvalue="%$cvalue%";
-                  $query[2].="$and UPPER({$tableinfo->realname}.$column) LIKE UPPER('$cvalue') ";
+                  $query[2].="$and UPPER({$tableinfo->realname}.$column) LIKE UPPER(".$db->qStr($cvalue).") ";
+                  $cvalue='';
                }
             }
          }
@@ -1710,10 +1808,10 @@ function make_search_SQL($db,$tableinfo,$fields,$USER,$search,$searchsort,$where
 function may_see_table($db,$USER,$tableid) {
    include ('./includes/defines_inc.php');
    // Sysadmin may see it all
-   if ( ($USER['permissions'] & $SUPER) || ($USER['permissions'] && $TABLECREATOR) )
+   if ( ($USER['permissions'] & $SUPER) || ($USER['permissions'] & $TABLECREATOR) )
       return true;
    $group_list=$USER['group_list'];
-   $r=$db->Execute ("SELECT tableid FROM groupxtable_display WHERE groupid IN ($group_list) AND tableid='$tableid'");
+   $r=$db->Execute ("SELECT tableid FROM groupxtable_display WHERE groupid IN ($group_list) AND tableid=".(int)$tableid);
    if ($r && !$r->EOF)
       return true;
    else

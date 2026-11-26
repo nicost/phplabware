@@ -91,11 +91,14 @@ function create_new_table($db){
 function del_table($db,$tablename,$id,$USER) {
    global $_POST, $string;
 
+   $id=(int)$id;
    $real_tablename=get_cell($db,"tableoftables","real_tablename","id",$id);
+   if (!$real_tablename)
+      return false;
    $desc=$real_tablename."_desc";
    // delete files owned by this table
-   $r=$db->Execute("SELECT id FROM files WHERE tablesfk='$id'");
-   while (!$r->EOF) {
+   $r=$db->Execute("SELECT id FROM files WHERE tablesfk=$id");
+   while ($r && !$r->EOF) {
       delete_file ($db,$r->fields["id"],$USER);
       $r->MoveNext();
    }   
@@ -119,7 +122,10 @@ function del_table($db,$tablename,$id,$USER) {
    $r=$db->Execute("DROP TABLE $desc");
    $r=$db->Execute("DROP TABLE $desc"."_id");
    $r=$db->Execute("DROP SEQUENCE $desc"."_id");
-   $r=$db->Execute("DELETE FROM groupxtabledisplay WHERE tableid=$id");
+   $r=$db->Execute("DELETE FROM groupxtable_display WHERE tableid=$id");
+   // and the views defined for this table
+   $r=$db->Execute("DELETE FROM viewnames WHERE viewnameid IN (SELECT viewnameid FROM tableviews WHERE tableid=$id)");
+   $r=$db->Execute("DELETE FROM tableviews WHERE tableid=$id");
    $r=$db->Execute("Delete from tableoftables WHERE id=$id");
    if ($r) 
       $string="Table $tablename has been deleted";
@@ -133,7 +139,9 @@ function del_table($db,$tablename,$id,$USER) {
  * also adds the tabledescription table and the entry in tableoftables
  */
 function add_table ($db,$tablename,$tablelabel,$sortkey,$plugincode) {
-    global $string;
+    global $string, $db_type;
+    $isbad=false;
+    $tablename=(string)$tablename;
     $shortname=substr($tablename,0,3);
    
    //check to ensure that duplicate table or database does not exist
@@ -176,7 +184,8 @@ function add_table ($db,$tablename,$tablelabel,$sortkey,$plugincode) {
          $string= "Succesfully Added Table $tablename";
          $db->Execute("CREATE INDEX $real_tablename"."_id_index ON $real_tablename (id)");
          $db->Execute("CREATE INDEX $real_tablename"."_title_index ON $real_tablename (title)");
-         $db->Execute("CREATE INDEX $real_tablename"."_title_index ON $real_tablename (title(10))");
+         if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+            $db->Execute("CREATE INDEX $real_tablename"."_title_index ON $real_tablename (title(10))");
          $db->Execute("CREATE INDEX $real_tablename"."_gr_index ON $real_tablename (gr)");
          $db->Execute("CREATE INDEX $real_tablename"."_gw_index ON $real_tablename (gw)");
          $db->Execute("CREATE INDEX $real_tablename"."_er_index ON $real_tablename (er)");
@@ -184,21 +193,21 @@ function add_table ($db,$tablename,$tablelabel,$sortkey,$plugincode) {
          $db->Execute("CREATE INDEX $real_tablename"."_ownerid_index ON $real_tablename (ownerid)");
          $db->Execute("CREATE INDEX $real_tablename"."_date_index ON $real_tablename (date)");
          // check if shortname has been taken, if so, add id
-         $r=$db->Execute("SELECT id FROM tableoftables WHERE shortname='$shortname'");
-         if ($r->fields["id"])
+         $r=$db->Execute("SELECT id FROM tableoftables WHERE shortname=".$db->qStr($shortname));
+         if ($r && !$r->EOF && $r->fields["id"])
             $shortname.="$id";
-         if ($plugincode) $plugincode="'".$plugincode."'";
+         if ($plugincode && valid_plugin_path($plugincode)) $plugincode=$db->qStr($plugincode);
          else $plugincode="NULL";
+         $tablelabel=$db->qStr((string)$tablelabel);
          $sortkey=(int)$sortkey;
 
-  	 $r=$db->Execute("INSERT INTO tableoftables (id,sortkey,tablename,label,real_tablename,shortname,display,permission,table_desc_name,plugin_code) Values($id,'$sortkey','$tablename','$tablelabel','$real_tablename','$shortname','Y','Users','$desc',$plugincode)");
+  	 $r=$db->Execute("INSERT INTO tableoftables (id,sortkey,tablename,label,real_tablename,shortname,display,permission,table_desc_name,plugin_code) Values($id,$sortkey,'$tablename',$tablelabel,'$real_tablename','$shortname','Y','Users','$desc',$plugincode)");
 	 // let all groups see the table by default
 	 $rg=$db->Execute("SELECT id FROM groups");
 	 while ($rg && !$rg->EOF) {
 	    $db->Execute("INSERT INTO groupxtable_display VALUES ('".$rg->fields["id"]."','$id')");
 	    $rg->MoveNext();
 	 }
-         $label=strtr($label,",'","  ");
          $r=$db->Execute("CREATE TABLE $desc (
 		id int PRIMARY KEY,
 		sortkey int,
@@ -259,31 +268,31 @@ function mod_table($db,$id,$offset) {
    global $_POST,$string;
 
    // prepare variable to feed into SQL statement
-   if ($_POST["table_name"][$offset])
-      $tablename="'".$_POST["table_name"][$offset]."'";
-   else
-      $tablename="NULL";
-   if ($_POST["table_label"][$offset])
-      $label="'".strtr($_POST["table_label"][$offset],",'","  ")."'";
+   $id=(int)$id;
+   $tablename=htmlspecialchars((string)($_POST["table_name"][$offset] ?? ''));
+   if (!empty($_POST["table_label"][$offset]))
+      $label=$db->qStr(strtr((string)$_POST["table_label"][$offset],",'","  "));
    else
       $label="NULL";
-   $tablesort=(int) $_POST["table_sortkey"][$offset];
-   $tabledisplay= $_POST["table_display"][$offset];
-   $tablegroups= $_POST["tablexgroups"][$id];
-   if ($_POST["table_plugincode"][$offset])
-      $plugincode="'".$_POST["table_plugincode"][$offset]."'";
-   else
-      $plugincode="NULL";
+   $tablesort=(int) ($_POST["table_sortkey"][$offset] ?? 0);
+   $tabledisplay= (($_POST["table_display"][$offset] ?? 'Y')=='N') ? 'N' : 'Y';
+   $tablegroups= $_POST["tablexgroups"][$id] ?? false;
+   $plugincode=(string)($_POST["table_plugincode"][$offset] ?? '');
+   if ($plugincode && !valid_plugin_path($plugincode)) {
+      $string="Plugin code has to be an existing file in the plugins directory (plugins/name.php)";
+      return false;
+   }
+   $plugincode = $plugincode ? $db->qStr($plugincode) : "NULL";
 
    // do the SQL update
-   $r=$db->Execute("UPDATE tableoftables SET sortkey='$tablesort',display='$tabledisplay',label=$label,plugin_code=$plugincode where id='$id'");   	
+   $r=$db->Execute("UPDATE tableoftables SET sortkey=$tablesort,display='$tabledisplay',label=$label,plugin_code=$plugincode where id=$id");   	
    if ($r) {
       // Set permissions for groups to see these tables
-      $db->Execute("DELETE FROM groupxtable_display WHERE tableid='$id'");
-      if ($tablegroups) {
+      $db->Execute("DELETE FROM groupxtable_display WHERE tableid=$id");
+      if (is_array($tablegroups)) {
          foreach ($tablegroups AS $groupid)
             if ($groupid)
-	       $db->Execute("INSERT into groupxtable_display VALUES ('$groupid','$id')");
+	       $db->Execute("INSERT into groupxtable_display VALUES (".(int)$groupid.",$id)");
       }
       $string="Succesfully Changed Record $tablename";
    }
@@ -303,7 +312,11 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
    $SQL_reserved=",absolute,action,add,allocate,alter,are,assertion,at,between,bit,bit_length,both,cascade,cascaded,case,cast,catalog,char_length,charachter_length,cluster,coalsce,collate,collation,column,connect,connection,constraint,constraints,convert,corresponding,cross,current_date,current_time,current_timestamp,current_user,date,day,deallocate,deferrrable,deferred,describe,descriptor,diagnostics,disconnect,domain,drop,else,end-exec,except,exception,execute,external,extract,false,first,full,get,global,hour,identity,immediate,initially,inner,input,insensitive,intersect,interval,isolation,join,last,leading,left,level,local,lower,match,minute,month,names,national,natural,nchar,next,no,nullif,octet_length,only,outer,output,overlaps,pad,partial,position,prepare,preserve,prior,read,relative,restrict,revoke,right,rows,scroll,second,session,session_user,size,some,space,sqlstate,substring,system_user,temporary,then,time,timepstamp,timezone_hour,timezone_minute,trailing,transaction,translate,translation,trim,true,unknown,uppper,usage,using,value,varchar,varying,when,write,year,zone,";
 
    // find the id of the table and therewith the tablename
-   $r=$db->Execute("SELECT id,real_tablename,table_desc_name,label,shortname FROM tableoftables WHERE tablename='$tablename2'"); 
+   $r=$db->Execute("SELECT id,real_tablename,table_desc_name,label,shortname FROM tableoftables WHERE tablename=".$db->qStr((string)$tablename2)); 
+   if (!$r || $r->EOF) {
+      $string='Unknown table';
+      return false;
+   }
    $id=$r->fields['id'];
    $real_tablename=$r->fields['real_tablename'];
    $desc=$r->fields['table_desc_name'];
@@ -311,9 +324,18 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
    $shortname=$r->fields['label'];
    $search=array("' '","','","';'","'\"'","'_'","'-'");
    $replace=array('');
-   $colname=preg_replace ($search,$replace, $colname2);
-   if (!$sort)
-      $sort='0';
+   $colname=preg_replace ($search,$replace, (string)$colname2);
+   $sort=(int)$sort;
+   // these flags and the datatype end up in SQL
+   $Tdis=($Tdis=='N') ? 'N' : 'Y';
+   $Rdis=($Rdis=='N') ? 'N' : 'Y';
+   $req=($req=='Y') ? 'Y' : 'N';
+   $modifiable=($modifiable=='N') ? 'N' : 'Y';
+   $datatypes=array('text','textlong','int','float','sequence','date','table','pulldown','mpulldown','link','file','image','user');
+   if (!in_array($datatype,$datatypes,true)) {
+      $string='Unknown datatype';
+      return false;
+   }
 
    // for adodb's dml
    $dict=NewDataDictionary($db);
@@ -321,8 +343,12 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
 
    $fieldstring="id,columnname,label,sortkey,display_table,display_record,required,modifiable,type,datatype,associated_table,associated_column,key_table"; 
    $fieldid=$db->GenId($desc."_id");
-   $label=strtr($label,",'","  ");
+   $label=db_escape($db,strtr((string)$label,",'","  "));
    $colname=strtolower($colname);
+   if ($colname!=='' && !is_valid_identifier($colname)) {
+      $string='Please use only letters and numbers in the column name, starting with a letter';
+      return false;
+   }
 
    // check whether this name exists, the query should fail
    $rb=$db->Execute("SELECT $colname FROM $real_tablename");
@@ -342,6 +368,7 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
          // simple and robust way to get UID.  Start at 20 to avoid clashes	
          $assid=$db->GenID($tablestr,20);
 	 $tablestr.="_$assid";	
+         $keystr='';
          if ($datatype=='mpulldown') {
             $keystr=$real_tablename;
             $keystr.='ask';
@@ -418,31 +445,32 @@ function add_columnecg($db,$tablename2,$colname2,$label,$datatype,$Rdis,$Tdis,$r
 function mod_columnECG($db,$sort,$id) {
    global $string,$_POST;
 
-   //$id=$_POST["column_id_$id"]; 
-   $colname=$_POST["column_name_$id"];
-   $label=$_POST["column_label_$id"];
-   $datatype=$_POST["column_datatype_$id"];
-   $thumbsize=$_POST["thumbsize_$id"];
+   $id=(int)$id;
+   $colname=htmlspecialchars((string)($_POST["column_name_$id"] ?? ''));
+   $label=(string)($_POST["column_label_$id"] ?? '');
+   $thumbsize=(int)($_POST["thumbsize_$id"] ?? 0);
    if (!$thumbsize)
       $thumbsize="NULL";
-   $Rdis=$_POST["column_drecord_$id"];
-   $Tdis=$_POST["column_dtable_$id"];
-   $sort=$_POST["column_sort_$id"];
-   $req=$_POST["column_required_$id"];
-   $modifiable=$_POST["column_modifiable_$id"];
+   $Rdis=(($_POST["column_drecord_$id"] ?? 'Y')=='N') ? 'N' : 'Y';
+   $Tdis=(($_POST["column_dtable_$id"] ?? 'Y')=='N') ? 'N' : 'Y';
+   $sort=(int)($_POST["column_sort_$id"] ?? 0);
+   $req=(($_POST["column_required_$id"] ?? 'N')=='Y') ? 'Y' : 'N';
+   $modifiable=(($_POST["column_modifiable_$id"] ?? 'Y')=='N') ? 'N' : 'Y';
 
    // find the id of the table and therewith the tablename
-   $tablename=$_POST['table_name'];
-   $r=$db->Execute("SELECT id FROM tableoftables WHERE tablename='$tablename'");
-   $tableid=$r->fields["id"];
+   $tablename=(string)($_POST['table_name'] ?? '');
+   $r=$db->Execute("SELECT id FROM tableoftables WHERE tablename=".$db->qStr($tablename));
+   $tableid=$r ? $r->fields["id"] : false;
    $real_tablename=get_cell($db,"tableoftables","real_tablename","id",$tableid);
+   if (!$real_tablename)
+      return false;
    $desc=$real_tablename."_desc";
 
    // escape bad stuffin label
-   $label=strtr($label,",'","  ");
-   $r=$db->Execute("UPDATE $desc SET sortkey='$sort',display_table='$Tdis', display_record='$Rdis',required='$req',label='$label',modifiable='$modifiable',thumb_x_size=$thumbsize where id='$id'");   	
+   $label=$db->qStr(strtr($label,",'","  "));
+   $r=$db->Execute("UPDATE $desc SET sortkey=$sort,display_table='$Tdis', display_record='$Rdis',required='$req',label=$label,modifiable='$modifiable',thumb_x_size=$thumbsize where id=$id");   	
    if ($r) { 
-      $string="Succesfully Changed Column $colname in $tablename";
+      $string="Succesfully Changed Column $colname in ".htmlspecialchars($tablename);
       return true;
    }
    else 
@@ -479,20 +507,28 @@ function mod_columnjs($db,$id) {
    }
           
    // Set the column to this value:
-   $value=$_POST['value'];
+   $value=(string)($_POST['value'] ?? '');
+   $id=(int)$id;
+   // $variable is a column name: only these descriptors may be changed here
+   if (!in_array($variable,array('sortkey','display_record','display_table','label','required','modifiable'),true))
+      return false;
 
    if ($id && $variable && $value) {
       // find the id of the table and therewith the tablename
-      $tablename=$_POST['table_name'];
-      $r=$db->Execute("SELECT id FROM tableoftables WHERE tablename='$tablename'");
-      $tableid=$r->fields['id'];
+      $tablename=(string)($_POST['table_name'] ?? '');
+      $r=$db->Execute("SELECT id FROM tableoftables WHERE tablename=".$db->qStr($tablename));
+      $tableid=$r ? $r->fields['id'] : false;
       $real_tablename=get_cell($db,'tableoftables','real_tablename','id',$tableid);
+      if (!$real_tablename)
+         return false;
       $desc=$real_tablename."_desc";
 
       // escape bad stuffin label
       $value=strtr($value,",'","  ");
+      if ($variable=='sortkey')
+         $value=(int)$value;
       //$db->debug=true;
-      $r=$db->Execute("UPDATE $desc SET $variable='$value' WHERE id=$id");   	
+      $r=$db->Execute("UPDATE $desc SET $variable=".$db->qStr((string)$value)." WHERE id=$id");   	
       //$db->debug=false;
    }
    // Report back so that the javascript code can take appropriate action
@@ -513,10 +549,13 @@ function mod_columnjs($db,$id) {
 function mod_report($db,$offset) {
    global $_POST,$_GET,$_FILES,$system_settings;
 
-   $id=$_POST["report_id"][$offset];
-   $label=$_POST["report_label"][$offset];
-   $sortkey=$_POST["report_sortkey"][$offset];
-   $sortkey=(int)$sortkey;
+   // the id is also used in a file name
+   $id=(int)($_POST["report_id"][$offset] ?? 0);
+   if (!$id)
+      return false;
+   $label=$db->qStr((string)($_POST["report_label"][$offset] ?? ''));
+   $sortkey=(int)($_POST["report_sortkey"][$offset] ?? 0);
+   $filesize=false;
    if (!$sortkey)
       $sortkey="NULL";
    $templatedir=$system_settings["templatedir"];
@@ -525,17 +564,19 @@ function mod_report($db,$offset) {
       exit;
    }
    // Upload file, if any
-   $fileuploaded=move_uploaded_file($_FILES["report_template"]["tmp_name"][$offset],"$templatedir/$id.tpl");
+   $fileuploaded=false;
+   if (!empty($_FILES["report_template"]["tmp_name"][$offset]))
+      $fileuploaded=move_uploaded_file($_FILES["report_template"]["tmp_name"][$offset],"$templatedir/$id.tpl");
    if ($fileuploaded) {
-      $filesize=$_FILES["report_template"]["size"][$offset];
+      $filesize=(int)$_FILES["report_template"]["size"][$offset];
       if (!$filesize)
          $filesize="NULL";
    }
    // Write changes to database
    if ($filesize)
-      $r=$db->Execute("UPDATE reports SET label='$label', sortkey=$sortkey, filesize=$filesize WHERE id='$id'");    
+      $r=$db->Execute("UPDATE reports SET label=$label, sortkey=$sortkey, filesize=$filesize WHERE id=$id");    
    else
-      $r=$db->Execute("UPDATE reports SET label='$label', sortkey=$sortkey WHERE id='$id'");    
+      $r=$db->Execute("UPDATE reports SET label=$label, sortkey=$sortkey WHERE id=$id");    
 }
 
 /**
@@ -546,7 +587,10 @@ function mod_report($db,$offset) {
 function rm_report($db,$offset) {
    global $_POST,$system_settings;
 
-   $id=$_POST["report_id"][$offset];
+   // the id is also used in a file name
+   $id=(int)($_POST["report_id"][$offset] ?? 0);
+   if (!$id)
+      return false;
    $r=$db->Execute("DELETE FROM reports WHERE id=$id");
    @unlink ($system_settings["templatedir"]."/$id.tpl");
 }
@@ -561,7 +605,7 @@ function test_report($db,$offset,$tablename) {
    $_GET['tablename']=$tablename;
    $tableinfo=new tableinfo($db);
    $real_tablename=get_cell($db,"tableoftables","real_tablename","tablename",$tablename);
-   $reportid=$_POST["report_id"][$offset];
+   $reportid=(int)($_POST["report_id"][$offset] ?? 0);
    $r=$db->Execute("SELECT * FROM $real_tablename");
 
    $fields=comma_array_SQL($db,$tableinfo->desname,"columnname");
@@ -587,8 +631,10 @@ function export_report($db,$offset) {
    global $_POST,$system_settings;
 
    $templatedir=$system_settings["templatedir"];
-   $id=$_POST["report_id"][$offset];
-   if (is_readable("$templatedir/$id.tpl")) {
+   // the id is used in a file name
+   $id=(int)($_POST["report_id"][$offset] ?? 0);
+   $filename=preg_replace('/[^A-Za-z0-9_.-]/','_',(string)get_cell($db,'reports','label','id',$id)).'.tpl';
+   if ($id && is_readable("$templatedir/$id.tpl")) {
       header("Accept-Ranges: bytes");
       header("Connection: close");
       header("Content-Type: text/txt");
@@ -607,13 +653,16 @@ function export_report($db,$offset) {
 function add_report($db) {
    global $_POST,$_FILES,$_GET,$system_settings;
    $id=$db->GenID("reports"."_gen_id_seq");
-   $tablename=$_GET["editreport"];
-   $r=$db->Execute("SELECT id FROM tableoftables WHERE tablename='$tablename'");
-   $tableid=$r->fields["id"];
-   $label=$_POST["addrep_label"];
+   $tablename=(string)($_GET["editreport"] ?? '');
+   $r=$db->Execute("SELECT id FROM tableoftables WHERE tablename=".$db->qStr($tablename));
+   $tableid=($r && !$r->EOF) ? (int)$r->fields["id"] : 0;
+   if (!$tableid)
+      return "<h3 align='center'>Unknown table</h3>\n";
+   $id=(int)$id;
+   $label=(string)($_POST["addrep_label"] ?? '');
+   $filesize=false;
    $templatedir=$system_settings["templatedir"];
-   $sortkey=$_POST["addrep_sortkey"];
-   $sortkey=(int)$sortkey;
+   $sortkey=(int)($_POST["addrep_sortkey"] ?? 0);
    if (!$sortkey)
       $sortkey="NULL";
 
@@ -621,12 +670,14 @@ function add_report($db) {
    if (!$label) {
       return "<h3 align='center'>Please provide a template name!</h3>\n";
    }
-   $fileuploaded=move_uploaded_file($_FILES["addrep_template"]["tmp_name"],"$templatedir/$id.tpl");
+   $fileuploaded=false;
+   if (!empty($_FILES["addrep_template"]["tmp_name"]))
+      $fileuploaded=move_uploaded_file($_FILES["addrep_template"]["tmp_name"],"$templatedir/$id.tpl");
    if ($fileuploaded) 
-      $filesize=$_FILES["addrep_template"]["size"];
+      $filesize=(int)$_FILES["addrep_template"]["size"];
    if (!$filesize)
       $filesize="NULL";
-   $db->Execute("INSERT INTO reports (id,label,tableid,sortkey,filesize) VALUES ($id,'$label',$tableid,$sortkey,$filesize)");
+   $db->Execute("INSERT INTO reports (id,label,tableid,sortkey,filesize) VALUES ($id,".$db->qStr($label).",$tableid,$sortkey,$filesize)");
 
 }
 
@@ -638,36 +689,37 @@ function rm_columnecg($db,$tablename,$id,$colname,$datatype) {
    global $string,$USER;
 
    // find the id of the table and therewith the tablename
-   $r=$db->Execute("SELECT id FROM tableoftables WHERE tablename='$tablename'");
-   $tableid=$r->fields['id'];
+   $id=(int)$id;
+   $r=$db->Execute("SELECT id FROM tableoftables WHERE tablename=".$db->qStr((string)$tablename));
+   $tableid=($r && !$r->EOF) ? (int)$r->fields['id'] : 0;
    $real_tablename=get_cell($db,'tableoftables','real_tablename','id',$tableid);
    $tablelabel=get_cell($db,'tableoftables','label','id',$tableid);
    $desc=get_cell($db,'tableoftables','table_desc_name','id',$tableid);
-   $columnid=get_cell($db,$desc,'id','columnname',$colname);
+   if (!$tableid || !$real_tablename || !$desc)
+      return false;
+   // never trust the column name from the request: look it up (it ends up in ALTER TABLE)
+   $rcol=$db->Execute("SELECT columnname,datatype,associated_table FROM $desc WHERE id=$id");
+   if (!$rcol || $rcol->EOF || !is_valid_identifier($rcol->fields['columnname']))
+      return false;
+   $colname=$rcol->fields['columnname'];
+   $coltype=$rcol->fields['datatype'];
+   $columnid=$id;
    // if there are files associated, these have to be deleted as well
-   $r=$db->Execute ("SELECT datatype FROM $desc WHERE id='$id'");
-   if ($r->fields['datatype']=='file') {
-      $r=$db->Execute("SELECT id FROM files WHERE tablesfk='$tableid' AND ftablecolumnid=$columnid");
-      while (!$r->EOF) {
+   if ($coltype=='file') {
+      $r=$db->Execute("SELECT id FROM files WHERE tablesfk=$tableid AND ftablecolumnid=$columnid");
+      while ($r && !$r->EOF) {
          delete_file($db,$r->fields['id'],$USER);
          $r->MoveNext();
       }
    } 
-   if ($r->fields['datatype']=='pulldown' || $r->fields['datatype'=='file']) {
-      $rv=$db->Execute("select associated_table from $desc where id ='$id'");
-      // $tempTAB=array();
-      if ($rv) {
-         while (!$rv->EOF) {
-            if ($rv->fields[0])
-                $db->Execute("DROP TABLE ".$rv->fields[0]);
-               $rv->MoveNext();
-         }
-      }
+   // drop the associated (pulldown values or file index) table
+   if (($coltype=='pulldown' || $coltype=='file') && is_valid_identifier($rcol->fields['associated_table'])) {
+      $db->Execute("DROP TABLE ".$rcol->fields['associated_table']);
    }
    // Remove all references to this column from the views table
    $db->Execute ("DELETE FROM tableviews WHERE columnid=$id AND tableid=$tableid");
    $r=$db->Execute("ALTER TABLE $real_tablename DROP COLUMN $colname");
-   $rrr=$db->Execute("DELETE FROM $desc WHERE id='$id'");
+   $rrr=$db->Execute("DELETE FROM $desc WHERE id=$id");
 
    // (older) Postgres does know how to drop a column, so only check the second query
    if ($rrr) 
@@ -699,6 +751,9 @@ function make_column_js_array($db,$r) {
  */
 function show_active_link_page ($db,$table_name,$addcol_name,$addcol_label,$link_part_a=false,$link_part_b=false) {
    echo "<form method='post' id='active_link'>\n";
+   $table_name=htmlspecialchars((string)$table_name,ENT_QUOTES);
+   $addcol_name=htmlspecialchars((string)$addcol_name,ENT_QUOTES);
+   $addcol_label=htmlspecialchars((string)$addcol_label,ENT_QUOTES);
    echo "<input type='hidden' name='table_name' value='$table_name'></input>\n";
    echo "<input type='hidden' name='addcol_name' value='$addcol_name'></input>\n";
    echo "<input type='hidden' name='addcol_label' value='$addcol_label'></input>\n";
@@ -720,10 +775,10 @@ function show_active_link_page ($db,$table_name,$addcol_name,$addcol_label,$link
  *
  */
 function add_active_link ($db,$table,$column,$link_a,$link_b) {
-   $r=$db->Execute("SELECT table_desc_name FROM tableoftables WHERE tablename='$table'");
-   $table_desc=$r->fields["table_desc_name"];
-   if ($r) {
-      $r=$db->Execute("UPDATE $table_desc SET link_first='$link_a',link_last='$link_b' WHERE columnname='$column'");
+   $r=$db->Execute("SELECT table_desc_name FROM tableoftables WHERE tablename=".$db->qStr((string)$table));
+   if ($r && !$r->EOF) {
+      $table_desc=$r->fields["table_desc_name"];
+      $r=$db->Execute("UPDATE $table_desc SET link_first=".$db->qStr((string)$link_a).",link_last=".$db->qStr((string)$link_b)." WHERE columnname=".$db->qStr((string)$column));
    }
 }
 
@@ -736,11 +791,14 @@ function show_table_column_page ($db,$table_name,$addcol_name,$addcol_label) {
    global $_GET;
 
    echo "<form method='post' id='table_type'>\n";
+   $table_name=htmlspecialchars((string)$table_name,ENT_QUOTES);
+   $addcol_name=htmlspecialchars((string)$addcol_name,ENT_QUOTES);
+   $addcol_label=htmlspecialchars((string)$addcol_label,ENT_QUOTES);
    echo "<input type='hidden' name='table_name' value='$table_name'></input>\n";
    echo "<input type='hidden' name='addcol_name' value='$addcol_name'></input>\n";
    echo "<input type='hidden' name='addcol_label' value='$addcol_label'></input>\n";
    // box 1 with tablenames
-   $r=$db->Execute("SELECT tablename,id,table_desc_name FROM tableoftables WHERE permission='Users' AND tablename <> 'settings' AND tablename <> '$table_name'  AND table_desc_name IS NOT NULL ORDER BY sortkey");
+   $r=$db->Execute("SELECT tablename,id,table_desc_name FROM tableoftables WHERE permission='Users' AND tablename <> 'settings' AND tablename <> ".$db->qStr((string)$table_name)."  AND table_desc_name IS NOT NULL ORDER BY sortkey");
    // box 2, dynamically filled with column names
    $the_array="modelinfo = new Array (\n";
    $the_array.=make_column_js_array($db,$r);
@@ -756,7 +814,7 @@ function show_table_column_page ($db,$table_name,$addcol_name,$addcol_label) {
    echo "<h3 align='center'>Choose Table and column to be associated with column <i>$addcol_label</i> in table <i>$table_name</i>.</h3>\n";
    echo "<table align='center' cellpadding='2' cellspacing='0'>\n";
    echo "<tr><th>Table</th>\n<th>Column</th><th>&nbsp;</th></tr>\n";
-   $rm=$db->Execute("SELECT tablename,id FROM tableoftables WHERE permission='Users' AND tablename <> 'settings' AND tablename <> '$table_name'  AND table_desc_name IS NOT NULL ORDER BY sortkey");
+   $rm=$db->Execute("SELECT tablename,id FROM tableoftables WHERE permission='Users' AND tablename <> 'settings' AND tablename <> ".$db->qStr((string)$table_name)."  AND table_desc_name IS NOT NULL ORDER BY sortkey");
    echo "<tr><td>".$rm->GetMenu2("table_select","",true,false,0,$jscript)."</td>\n";
    echo "<td><select name='table_column_select'></select></td>\n";
    echo "</tr>\n";
@@ -789,12 +847,15 @@ function show_table_column_page ($db,$table_name,$addcol_name,$addcol_label) {
 function add_associated_table($db,$table,$column,$table_ass,$column_ass) {
    global $_POST;
 
-   $r=$db->Execute("SELECT table_desc_name FROM tableoftables WHERE tablename='$table'");
+   $r=$db->Execute("SELECT table_desc_name FROM tableoftables WHERE tablename=".$db->qStr((string)$table));
+   if (!$r || $r->EOF)
+      return false;
    $table_desc=$r->fields["table_desc_name"];
-   $r=$db->Execute("UPDATE $table_desc SET associated_table='$table_ass', associated_column='$column_ass' WHERE columnname='$column'");
-   $ass_to=(int)$_POST['ass_to'];
+   $column=$db->qStr((string)$column);
+   $r=$db->Execute("UPDATE $table_desc SET associated_table=".(int)$table_ass.", associated_column=".(int)$column_ass." WHERE columnname=$column");
+   $ass_to=(int)($_POST['ass_to'] ?? 0);
    if ($ass_to) {
-      $r=$db->Execute("UPDATE $table_desc SET associated_local_key='$ass_to' WHERE columnname='$column'");
+      $r=$db->Execute("UPDATE $table_desc SET associated_local_key=$ass_to WHERE columnname=$column");
    }
 }
 

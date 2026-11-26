@@ -26,7 +26,7 @@ function plugin_display_add_post($db,$nowfield)
 	$date=(time()); $date=date($dateformat,$date);	
 	echo "<input type='hidden' name='date_requested' value='$date'>\n";  
 
-	$r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=$USER");
+	$r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".(int)$USER['id']);
 	$myname=$USER["firstname"];$myname.=$USER["lastname"];
  	echo "<input type='hidden' name='ordered_by' value='$myname'>\n";
 
@@ -85,7 +85,7 @@ function plugin_display_show ($db,$Allfields,$id)
    echo "<input type='hidden' name='date_requested' value='$date'>\n";  
 
 
-   $r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=$USER");
+   $r=$db->Execute("SELECT firstname,lastname,email FROM users WHERE id=".(int)$USER['id']);
    $myname=$USER['firstname'] .' ' . $USER['lastname'];
    echo "<input type='hidden' name='ordered_by' value='$myname'>\n"; 
 

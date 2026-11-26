@@ -32,29 +32,30 @@ if ($USER['permissions'] < $WRITE) {
 if (isset ($_POST['tablename']))
    $_GET['tablename']=$_POST['tablename'];
 $tableinfo=new tableinfo($db);
-if ($_GET['viewid'])
+if (!empty($_GET['viewid']))
    $viewid=$_GET['viewid'];
 else
-   $viewid=$_POST['viewid'];
-if (! is_numeric($viewid))
-   $viewid=0;
+   $viewid=$_POST['viewid'] ?? 0;
+$viewid=(int)$viewid;
+$tableid=(int)$tableinfo->id;
+$userid=(int)$USER['id'];
 //make sure that the viewid is in sync with the selected table
-$r=$db->Execute("SELECT viewnameid FROM tableviews WHERE tableid={$tableinfo->id} AND userid={$USER['id']} AND viewnameid={$viewid}");
-if (!($r && $r->fields[0]))
-   unset($viewid);
+$r=$db->Execute("SELECT viewnameid FROM tableviews WHERE tableid=$tableid AND userid=$userid AND viewnameid=$viewid");
+if (!($r && !$r->EOF && $r->fields[0]))
+   $viewid=0;
 
 // Analyze user input and take appropriate action
 
 // Delete
-if ($_POST['delete']=='Remove' && $viewid) {
+if (($_POST['delete'] ?? '')=='Remove' && !empty($viewid)) {
    // do a check for userid to be sure nobody deletes someone elses views
-   if ($db->Execute ("DELETE FROM tableviews WHERE viewnameid=$viewid AND userid={$USER['id']}")) {
+   if ($db->Execute ("DELETE FROM tableviews WHERE viewnameid=$viewid AND userid=$userid")) {
       $db->Execute ("DELETE FROM viewnames WHERE viewnameid=$viewid");
       unset ($viewid);
    }
 }
 // Create new views
-if ($_POST['Create']=='Create' && $_POST['newview']) {
+if (($_POST['Create'] ?? '')=='Create' && !empty($_POST['newview']) && $tableid) {
    // insert into table viewnames
    $id=$db->GenId('viewnames_id_seq');
    $viewid=$id;
@@ -64,25 +65,26 @@ if ($_POST['Create']=='Create' && $_POST['newview']) {
       $r=$db->Execute("SELECT id,display_table,display_record FROM {$tableinfo->desname}");
       while ($r && !$r->EOF) {
          if ($r->fields[1]=='Y')
-            $db->Execute("INSERT INTO tableviews (userid,tableid,viewmode,viewnameid,columnid) VALUES ({$USER['id']},{$tableinfo->id},1,$id,{$r->fields[0]})");
+            $db->Execute("INSERT INTO tableviews (userid,tableid,viewmode,viewnameid,columnid) VALUES ($userid,$tableid,1,$id,{$r->fields[0]})");
          if ($r->fields[2]=='Y')
-            $db->Execute("INSERT INTO tableviews (userid,tableid,viewmode,viewnameid,columnid) VALUES ({$USER['id']},{$tableinfo->id},2,$id,{$r->fields[0]})");
+            $db->Execute("INSERT INTO tableviews (userid,tableid,viewmode,viewnameid,columnid) VALUES ($userid,$tableid,2,$id,{$r->fields[0]})");
          $r->MoveNext();
       }
    }
 }
 // Modify an exising view based on user input
-if ($_POST['modify']=='Modify' && $viewid && $tableinfo) {
+if (($_POST['modify'] ?? '')=='Modify' && !empty($viewid) && $tableid) {
    // First delete all existing entries
-   $db->Execute("DELETE FROM tableviews WHERE userid={$USER['id']} AND viewnameid=$viewid AND tableid={$tableinfo->id}");
+   $db->Execute("DELETE FROM tableviews WHERE userid=$userid AND viewnameid=$viewid AND tableid=$tableid");
    // then add them back only if the radiobox was set to 'Y'
    foreach ($_POST as $key => $value) {
       if ($value=='Y') {
          $v=explode('_',$key);
+         $v[1]=(int)($v[1] ?? 0);
          if ($v[0]=='tv')
-            $db->Execute("INSERT INTO tableviews (userid,tableid,viewmode,viewnameid,columnid) VALUES ({$USER['id']},{$tableinfo->id},1,$viewid,{$v[1]})");
+            $db->Execute("INSERT INTO tableviews (userid,tableid,viewmode,viewnameid,columnid) VALUES ($userid,$tableid,1,$viewid,{$v[1]})");
          elseif ($v[0]=='rv')
-            $db->Execute("INSERT INTO tableviews (userid,tableid,viewmode,viewnameid,columnid) VALUES ({$USER['id']},{$tableinfo->id},2,$viewid,{$v[1]})");
+            $db->Execute("INSERT INTO tableviews (userid,tableid,viewmode,viewnameid,columnid) VALUES ($userid,$tableid,2,$viewid,{$v[1]})");
       }
    }
 }
@@ -115,8 +117,9 @@ echo "</td>\n";
 echo "<td align='center'>Views: ";
 //make dropdown with viewnames, possibly dynamically changed by the selected tablename
 // when tablename was not set we not to alter our query:
-if ($tableinfo->id)
-   $tablerequirement="AND tableviews.tableid={$tableinfo->id}";
+$tablerequirement='';
+if ($tableid)
+   $tablerequirement="AND tableviews.tableid=$tableid";
 if (str_starts_with($db_type,'mysql'))
    $r=$db->Execute ("SELECT DISTINCT viewname,viewnames.viewnameid FROM viewnames LEFT JOIN tableviews ON viewnames.viewnameid=tableviews.viewnameid WHERE tableviews.userid={$USER['id']} $tablerequirement AND tableviews.viewmode=1");
 else

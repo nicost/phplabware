@@ -24,6 +24,7 @@
  *
  */
 function make_xml ($db,$data,$tableinfo) {
+   $xml="";
    $xml.="<{$tableinfo->label} record>\n";
    foreach ($data as $column) {
       if (!is_array($column)) continue; // getvalues() includes the bare record id
@@ -42,7 +43,8 @@ function make_xml ($db,$data,$tableinfo) {
  *
  */
 function make_sheet ($db,$data,$tableinfo,$output,$fieldscomma,$delimiter,$header=false) {
-   $fields=explode(',', $fieldscomma);
+   $out='';
+   $fields=explode(',', (string)$fieldscomma);
    // some characters will kill nice parsing of our output, so take these guys out:
    $badchars= array ("\n", "\t", "\m", "\r");
    if (!$header) {
@@ -116,14 +118,14 @@ function make_report ($db,$template,$data,$tableinfo,$target=1,$counter=false) {
 
          elseif ($column['datatype']=='file' || $column['datatype']=='image') {
             $files=get_files($db,$tableinfo->name,$column['recordid'],$column['columnid'],0,'big');
-            unset ($ftext);
+            $ftext='';
             for ($i=0;$i<sizeof($files ?? []);$i++) {
                $ftext.=$files[$i]['link'];
             }
             $template=str_replace("$".$column['name'],$ftext,$template);
          }
          // we do not want to send bad links to a file
-         elseif ($column['link'] && $target==1)
+         elseif (!empty($column['link']) && $target==1)
             $template=str_replace("$".$column['name'],$column['link'],$template);
          else   
             $template=str_replace("$".$column['name'],$column['text'],$template);

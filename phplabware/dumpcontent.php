@@ -24,7 +24,7 @@ require ('./includes/general_inc.php');
 printheader($httptitle,false);
 navbar ($USER['permissions']);
 
-if (!$USER['permissions'] & $SUPER) {
+if (!($USER['permissions'] & $SUPER)) {
    echo "<h3 align='center'>Sorry, this page is not for you.</h3>\n";
    printfooter($db, $USER);
    exit();
@@ -48,13 +48,13 @@ if (!$tableid) {
          $r->MoveNext();
       }
    }
-   printfooter($d, $USER);
+   printfooter($db, $USER);
    exit();
 }
 
 $tableinfo=new tableinfo($db);
 
-if (! ($_GET['fields'] || $_POST['selectfields'])) {
+if (empty($_GET['fields']) && empty($_POST['selectfields'])) {
    $rfields=$db->Execute("SELECT columnname FROM {$tableinfo->desname}");
    $tr=$rfields->recordCount();
    $menu=$rfields->GetMenu('selectfields'," ",false,true,$tr);
@@ -63,20 +63,24 @@ if (! ($_GET['fields'] || $_POST['selectfields'])) {
    echo "<h3>Select the fields you want to export: </h3><br>$menu<br>";
    echo "<input type='submit' name='submit' value='submit'>\n";
    echo "</form>\n</td></tr></table>\n";
-   printfooter($d,$USER);
+   printfooter($db,$USER);
    exit();
 }
-if ($_POST['selectfields']) {
-   foreach($_POST['selectfields'] as $field)
-      $fields.=$field.",";
-   // strip the last comma
-   $fields=substr($fields,0,-1);
-   //print_r($_POST['selectfields']);
+// the field names end up in SQL: keep only real columns of this table
+$fields='';
+$requested=array();
+if (!empty($_POST['selectfields']) && is_array($_POST['selectfields']))
+   $requested=$_POST['selectfields'];
+elseif (!empty($_GET['fields']))
+   $requested=explode(',',(string)$_GET['fields']);
+if ($requested) {
+   $columns=explode(',',(string)comma_array_SQL($db,$tableinfo->desname,'columnname'));
+   $fields=implode(',',array_values(array_intersect($columns,$requested)));
 }
 
 if (!$tableinfo->id) {
    echo "<h3 align='center'>Table <i>$tablename</i> does not exist.</h3>\n";
-   printfooter($d, $USER);
+   printfooter($db, $USER);
    exit();
 }
 
@@ -110,10 +114,7 @@ if (!$ff) {
 fwrite ($ff,"id\tname\tmime\tsize\ttype\n");
 
 if (!$fields) {
-   if ($_GET['fields'])  
-      $fields='id,'.$_GET['fields'];
-   else
-      $fields='id,'.comma_array_SQL($db,$tableinfo->desname,'columnname');
+   $fields='id,'.comma_array_SQL($db,$tableinfo->desname,'columnname');
 }
 else
    $fields='id,'.$fields;
@@ -121,11 +122,12 @@ else
 $fields=preg_replace('/,id/','',$fields);
 
 $headers=getvalues($db,$tableinfo,$fields);
-if ($_GET['valuesOnly'])
-   $valuesOnly=true;
+$valuesOnly=!empty($_GET['valuesOnly']);
+$counter=0;
+$filecounter=0;
 
 foreach ($headers as $header) {
-   if ($header['label'])
+   if (is_array($header) && $header['label'])
       fwrite ($fp,$pre_seperator.$header['label'].$post_seperator);
    else
       fwrite ($fp,$pre_seperator.'id'.$post_seperator);
@@ -133,7 +135,7 @@ foreach ($headers as $header) {
 fwrite ($fp,"\n");
 
 $r=$db->Execute("SELECT $fields FROM ".$tableinfo->realname);
-while ($r->fields['id'] && !$r->EOF) {
+while ($r && !$r->EOF && $r->fields['id']) {
    $rowvalues=getvalues($db,$tableinfo,$fields,'id',$r->fields['id']);
    foreach ($rowvalues as $row) {
       if (is_array($row)) {

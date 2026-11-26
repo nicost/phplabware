@@ -21,7 +21,8 @@ while (!$r->EOF) {
    $real_tablename=$r->fields["real_tablename"];
    $db->Execute("CREATE INDEX $real_tablename"."_id_index ON $real_tablename (id)");
    $db->Execute("CREATE INDEX $real_tablename"."_title_index ON $real_tablename (title)");
-   $db->Execute("CREATE INDEX $real_tablename"."_title_index ON $real_tablename (title(10))");
+   if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+      $db->Execute("CREATE INDEX $real_tablename"."_title_index ON $real_tablename (title(10))");
    $db->Execute("CREATE INDEX $real_tablename"."_access_index ON $real_tablename (access)");
    $db->Execute("CREATE INDEX $real_tablename"."_access_index ON $real_tablename (access(9))");
    $db->Execute("CREATE INDEX $real_tablename"."_ownerid_index ON $real_tablename (ownerid)");

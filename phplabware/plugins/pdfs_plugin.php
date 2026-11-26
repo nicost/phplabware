@@ -34,6 +34,7 @@ function plugin_add ($db,$tableid,$id)
    $real_tablename=get_cell($db,"tableoftables","real_tablename","id",$tableid);
    $journaltable=get_cell($db,$table_desc,"associated_table","columnname","journal");
 
+   $id=(int)$id;
    $r=$db->Execute("SELECT ownerid,title,journal,pubyear,volume,fpage,lpage,author FROM $real_tablename WHERE id=$id");
    $fid=@fopen($system_settings['pdfs_file'],'w');
    if ($fid) {
@@ -138,13 +139,13 @@ function plugin_check_data($db,&$field_values,$table_desc,$modify=false)
          if ((substr($line[5],0,4)!='PMID'))
             $field_values['abstract']=$line[5];
          // check wether the journal is in journaltable, if not, add it
-         $r=$db->Execute("SELECT id FROM $journaltable WHERE typeshort='$journal'");
+         $r=$db->Execute("SELECT id FROM $journaltable WHERE typeshort=".$db->qStr((string)$journal));
          if ($r && $r->fields('id'))
             $field_values['journal']=$r->fields('id');
          else {
             $tid=$db->GenID("$journaltable".'_id_seq');
             if ($tid) {
-	       $r=$db->Execute("INSERT INTO $journaltable (id,type,typeshort,sortkey) VALUES ($tid,'$journal','$journal',0)");
+	       $r=$db->Execute("INSERT INTO $journaltable (id,type,typeshort,sortkey) VALUES ($tid,".$db->qStr((string)$journal).",".$db->qStr((string)$journal).",0)");
 	       if ($r)
 	          $field_values["journal"]=$tid;
 	    }
@@ -582,18 +583,12 @@ function do_pdf_download ($host,$url,$fieldname)
       /**
        * reading from sockets seems unreliable in php < 4.3, use curl instead
        */
-      if (version_compare(phpversion(),'4.3','<')) {
-         $command="curl \"http://$host$url\" -o $tmpfile";
-//echo "$command.<br>";
-         shell_exec("$command");
-         //`curl $host$url -o $tmpfile`; 
-      } else {
-         $fout=fopen ($tmpfile,'w');
-         while ($fout && !feof($fp)) {
-            fwrite($fout,fgets($fp,2048));
-         }
-         fclose($fout);
+      $fout=fopen ($tmpfile,'w');
+      while ($fout && !feof($fp)) {
+         fwrite($fout,fgets($fp,2048));
       }
+      if ($fout)
+         fclose($fout);
       fclose($fp);
    } else { // Could not open socket
       return false;
@@ -626,6 +621,7 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
       return false;
 
    // get values 
+   $id=(int)$id;
    $r=$db->Execute("SELECT $tableinfo->fields FROM $tableinfo->realname WHERE id=$id");
    if ($r->EOF) {
       echo "<h3>Could not find this record in the database</h3>";
@@ -657,7 +653,7 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
    }
 
    echo "<tr>";
-   $query="SELECT firstname,lastname,email FROM users WHERE id=$ownerid";
+   $query="SELECT firstname,lastname,email FROM users WHERE id=".(int)$ownerid;
    $r=$db->Execute($query);
    if ($r->fields["email"]) {
       echo "<th>Submitted by: </th><td><a href='mailto:".$r->fields["email"]."'>";
@@ -674,7 +670,7 @@ function plugin_show($db,$tableinfo,$id,$USER,$system_settings,$backbutton=true)
 
    if ($lastmodby && $lastmoddate) {
       echo "<tr>";
-      $query="SELECT firstname,lastname,email FROM users WHERE id=$lastmodby";
+      $query="SELECT firstname,lastname,email FROM users WHERE id=".(int)$lastmodby;
       $r=$db->Execute($query);
       if ($r->fields["email"]) {
          echo "<th>Last modified by: </th><td><a href='mailto:".$r->fields["email"]."'>";

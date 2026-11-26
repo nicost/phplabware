@@ -41,7 +41,8 @@ $db->Execute("CREATE INDEX antibodies_ownerid_index ON antibodies (ownerid)");
 $db->Execute("CREATE INDEX antibodies_date_index ON antibodies (date)");
 $db->Execute("CREATE INDEX antibodies_magic_index ON antibodies (magic)");
 $db->Execute("CREATE INDEX antibodies_name_index ON antibodies (name)");
-$db->Execute("CREATE INDEX antibodies_name_index ON antibodies (name(10))");
+if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+   $db->Execute("CREATE INDEX antibodies_name_index ON antibodies (name(10))");
 $query="CREATE TABLE ab_type1 
 	(id int PRIMARY KEY,
 	 sortkey int,

@@ -65,5 +65,6 @@ foreach ($ag AS $groupid)
 // Add some indices to tableoftables
 $db->Execute("CREATE INDEX tableoftables_id ON tableoftables(id)");
 $db->Execute("CREATE INDEX tableoftables_tablename ON tableoftables(tablename)");
-$db->Execute("CREATE INDEX tableoftables_tablename ON tableoftables(tablename(10))");
+if (str_starts_with($db_type,'mysql')) // MySQL-only syntax
+   $db->Execute("CREATE INDEX tableoftables_tablename ON tableoftables(tablename(10))");
 ?>

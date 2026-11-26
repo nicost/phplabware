@@ -38,7 +38,7 @@ function add_new_group ($db,$groupname) {
 
    // check if a groupname is entered
    if ($groupname) {
-      $query = "SELECT * FROM groups WHERE name='$groupname'";
+      $query = "SELECT * FROM groups WHERE name=".$db->qStr((string)$groupname);
       $r = $db->Execute($query);
       // test if a result is found
       if (!$r->EOF) {
@@ -46,8 +46,8 @@ function add_new_group ($db,$groupname) {
       }
       else {
          $id=$db->GenID('groups_id_seq');
-         if ($db->Execute("INSERT INTO groups(id,name) VALUES('$id','$groupname') ") ) {
-            echo "Group <b>$groupname</b> added,";
+         if ($db->Execute("INSERT INTO groups(id,name) VALUES(".(int)$id.",".$db->qStr((string)$groupname).") ") ) {
+            echo "Group <b>".htmlspecialchars($groupname)."</b> added,";
          }
          else 
             echo 'Group was not added<br>';
@@ -68,17 +68,18 @@ function modify_group ($db, $groupid, $new_name) {
       return "Please enter a groupname!";
 
    // check whether a group with the new name already exists
+   $groupid=(int)$groupid;
    $r = $db->Execute ("SELECT id FROM groups WHERE 
-                   (name='$new_name' AND NOT id='$groupid');");
-   if (!$r->EOF)
-      return "Groupname <b>$new_name</b> already exists, please select another name";     
+                   (name=".$db->qStr((string)$new_name)." AND NOT id=$groupid);");
+   if ($r && !$r->EOF)
+      return "Groupname <b>".htmlspecialchars($new_name)."</b> already exists, please select another name";     
    // now change the name
    else {
       // get the old name
       $old_name = get_cell($db,"groups","name","id",$groupid);
-      $query = "UPDATE groups SET name='$new_name' WHERE id='$groupid';";
+      $query = "UPDATE groups SET name=".$db->qStr((string)$new_name)." WHERE id=$groupid;";
       if ($db->Execute($query))
-         echo "New groupname is <b>$new_name</b><br><br>";
+         echo "New groupname is <b>".htmlspecialchars($new_name)."</b><br><br>";
    }
 }
 
@@ -91,10 +92,11 @@ function modify_group ($db, $groupid, $new_name) {
 function delete_group ($db, $groupid) {
 
    // check if a groupname is entered
+   $groupid=(int)$groupid;
    if (!$groupid) 
       return false;
  
-   $query = "SELECT name FROM groups WHERE id='$groupid'";
+   $query = "SELECT name FROM groups WHERE id=$groupid";
    $r = $db->Execute($query);
  
    // just in case, test if a result has been found
@@ -105,7 +107,7 @@ function delete_group ($db, $groupid) {
       $groupname = $r->fields["name"];
  
       // test if group has no more users
-      $users_query = "SELECT id FROM users WHERE groupid='$groupid'";
+      $users_query = "SELECT id FROM users WHERE groupid=$groupid";
       $r2 = $db->Execute($users_query);
       if (!$r2->EOF) {
          echo "Group <b>$groupname</b> can not be removed since it still has users!!<br>";
@@ -194,6 +196,7 @@ else {
          }
          if (substr($key, 0, 3) == "mod") {
             $modarray = explode("_", $key);
+            $modarray[1]=(int)($modarray[1] ?? 0);
             echo "</caption>\n</table>\n";
             group_form($modarray[1],get_cell($db,"groups","name","id",$modarray[1]) );
             printfooter();
@@ -223,7 +226,7 @@ else {
       // get results of each row
       $groupid = $r->fields["id"];
       $groupname = $r->fields["name"];
-      $adminid = $r->fields["adminid"];
+      $adminid = $r->fields["adminid"] ?? null;
 
       // print start of row of selected group
       echo "<tr>\n";
